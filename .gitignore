@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+/SEPHERIX-Codex-Starter.zip
+/SEPHERIX-Codex-Phase-00.md
+/SEPHERIX-Decision-Log.md
+/SEPHERIX-MVP-Architecture-and-Codex-Roadmap.md
+/desktop.ini
+/1692382151031755914219218289871144229121144409.ico

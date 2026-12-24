@@ -1,0 +1,21 @@
+{
+  "name": "@sepherix/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --watch --experimental-strip-types src/server.ts",
+    "start": "node --env-file-if-exists=../../.env dist/server.js",
+    "test": "node --test --experimental-strip-types test/*.test.ts",
+    "test:integration": "node --env-file-if-exists=../../.env --test --experimental-strip-types test/postgres.integration.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "fastify": "5.7.4",
+    "pg": "8.16.3"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.3",
+    "@types/pg": "8.16.0"
+  }
+}
