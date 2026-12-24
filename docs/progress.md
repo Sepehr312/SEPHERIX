@@ -37,3 +37,42 @@
 - تغییر این نوبت محدود به ثبت گزارش و commit محلی فاز صفر است. نقطهٔ ادامه همچنان تأیید مالک برای Phase 01 است.
 
 - بررسی فاصله‌های Git فقط دو شکست خط Markdown با دو فاصلهٔ پایانی در سطرهای ۳ و ۴ سند معماری ورودی را گزارش کرد. سند مرجع با همان بایت‌ها حفظ شد و بررسی سایر فایل‌ها موفق بود.
+
+## ۲۰۲۶-۱۲-۲۵ | Phase 01.A — طراحی Identity و Tenancy
+
+- Preflight: شاخهٔ `main` و HEAD برابر `6b9446753fec6a53c4abe86f1b14187dc7499d71`. یادداشت قبلی دربارهٔ فقدان HEAD مربوط به قبل از commit فاز صفر است. نسخهٔ ۱.۱ قوانین در فایل کاری و نسخهٔ ۱.۰ در HEAD است. تغییر محلی قوانین از قبل وجود داشت. دستور زیرپوشهٔ مستندات یافت نشد.
+- طراحی پیشنهادی در [ابزار PostgreSQL](adr/phase-01a-postgres-tooling.md)، [مدل و RLS](adr/phase-01a-tenancy-authorization.md)، [ورود و نشست](adr/phase-01a-telegram-identity.md) و [سناریوهای پذیرش](adr/phase-01a-security-acceptance.md) ثبت شد. پیشنهادها شامل Drizzle با pg موجود، scope صریح همراه RLS، OIDC برای Console و احراز مستقل Mini App هستند.
+- منابع رسمی Telegram و discovery، OIDC/OAuth، PostgreSQL 17، ابزارهای DB و OWASP بررسی و در ADRها ثبت شدند. انتخاب نسخه‌های وابستگی، اثبات RLS و bootstrap، WebView و آزمون تلگرام واقعی به Gateهای مربوط وابسته‌اند.
+- آخرین نقطه، تکمیل پیش‌نویس طراحی است. بازبینی مستقل و ثبت نتیجه در گام بعد همین نوبت انجام می‌شود.
+
+### اعتبارسنجی اولیه — PASS
+
+- `node node_modules/prettier/bin/prettier.cjs --check 'docs/adr/phase-01a-*.md' docs/progress.md` و `git diff --check` موفق بودند (۰). `git status --short --branch` فقط چهار ADR جدید، checkpoint و تغییر قبلی AGENTS.md را نشان داد. اسناد معماری و تصمیم‌نامه با نسخهٔ HEAD اختلاف ندارند.
+
+### DOUBLE CHECK — PASS برای دامنهٔ طراحی
+
+- بازخوانی مستقل معیارها و بخش‌های ۲، ۴، ۶، ۸ تا ۱۰ و ۱۲ معماری با ADRها انجام شد. scope مرکب، نشست‌های مجزا، تفکیک Draft/Live، entitlement و مرزهای فازهای Forge و Runtime بررسی شدند. نقش Admin دسترسی عادی به رکورد خصوصی ندارد. رابطهٔ Buyer با پروفایل Commerce و آزمون‌های مسیر bootstrap و policy خودارجاع روشن‌تر شدند. دو خطای واژگانی در متن ورود اصلاح شدند.
+- در بررسی دوم، wildcard در مسیر صریح `rg` روی Windows با خطای ۱۲۳ روبه‌رو شد و با جست‌وجو در دایرکتوری و `-g` بازیابی شد. بررسی دامنهٔ Git ابتدا با `Path.GetRelativePath` در Windows PowerShell خطا داد (۱). پس از جایگزینی با `Resolve-Path -Relative` موفق بود (۰).
+- پس از اصلاح، Prettier و `git diff --check` دوباره با خروجی ۰ اجرا شدند. بررسی PowerShell برای UTF-8 سخت‌گیرانه، پیوندهای نسبی، وضعیت Proposed، whitespace، الگوهای عمومی credential و تطابق دقیق مسیرهای تغییرکرده و HEAD موفق بود (۰). Git هشدار تبدیل LF به CRLF در فایل‌های کاری داد. تغییر CRLF گسترده اعمال نشد.
+- بررسی محلی این فاز همان بررسی Markdown با فرمان بالا و `git diff --check` است. تست‌های auth، DB، integration، UI و migration در این نوبت طراحی اجرا نشدند چون پیاده‌سازی در محدوده نبود. bootstrap و grantهای RLS، رفتار مرورگر/WebView، سازگاری نسخه‌ها، recovery و احراز اضافهٔ مدیر همچنان نیازمند بررسی اجرایی‌اند.
+- وضعیت نهایی Phase 01.A برای طراحی مستند PASS. چهار ADR در وضعیت Proposed و تأیید مالک در انتظار است. HEAD روی checkpoint فاز صفر است و commit جدیدی ثبت نشد. نقطهٔ ادامه، تصمیم سپهر دربارهٔ ابزار، مدل مالکیت و RLS، ورود و سیاست نشست و سپس مجوز جداگانهٔ اجرای فاز بعد است.
+
+## Phase 01.B — Database Foundation & Tenant Isolation | ۲۰۲۶-۱۲-۲۵
+
+- Preflight روی شاخهٔ main و HEAD 6b94467. تغییرات پیشین AGENTS.md نسخه ۱.۱ و چهار ADR و checkpoint شناسایی شدند. مرجع تصویب انتخاب Drizzle/pg، چندمستاجری، RLS، یک مالک فعال و OIDC Console، دستور سپهر برای Phase 01.B است.
+- Checkpoint میانی PARTIAL. مدل Drizzle، دو migration و provisioning در apps/api و infra ایجاد شدند. آزمون واقعی اولیه روی PostgreSQL 17.7، جداسازی خواندن، نقش محدود و readiness را تأیید کرد. پس از اصلاح ambiguity در SQL و دادن CREATE پایگاه داده فقط به migrator، اجرای Kit دو رکورد migration ایجاد کرد. بررسی SQLSTATE در cause خطای Drizzle و نوع tuple دادهٔ آزمون اصلاح شد. اجرای test:tenancy با ۴ آزمون موفق و typecheck با خروجی ۰ انجام شد. گام بعد آزمون migration روی ارتقا و خطا و بازبینی مستقل است.
+
+### اعتبارسنجی اولیه — PASS
+
+- Windows PowerShell، Node 26.14.0، pnpm 10.32.1 با npx.cmd، TypeScript 5.9.3 و PostgreSQL 17.7 از Docker. رجیستری رسمی npm برای tag پایدار Drizzle ORM نسخه 0.45.4 و Drizzle Kit نسخه 0.31.11 را گزارش کرد. هر دو pin شدند و pg 8.16.3 فاز صفر حفظ شد. `install --frozen-lockfile` موفق بود (۰). Kit 0.31.11 دو وابستگی deprecated در زنجیرهٔ dev دارد. Build هشدار قبلی DEP0205 فرانت‌اند را گزارش کرد و با خروجی ۰ پایان یافت.
+- `drizzle-kit migrate` در DB خالی با login مخصوص migrator و احراز SCRAM-SHA-256 موفق بود (۰، دو migration). `test:tenancy` با ۵ آزمون/زیرآزمون و `test:integration` با یک آزمون موفق بودند (۰، بدون skip). `pnpm typecheck`، `pnpm test` (۲ آزمون) و `pnpm build` همگی با خروجی ۰.
+- آزمون مجزای ارتقا با `node --input-type=module` و Drizzle migrator روی DB مصنوعی مستقل اجرا شد (۰). پس از 0000 یک حساب نمونه درج شد. اجرای نسخهٔ آزمایشی 0001 با تقسیم بر صفر در انتهای migration، SQLSTATE 22012 داد. سیاست‌های تراکنش و رکورد migration دوم برگشتند. اجرای 0001 اصلی و اجرای دوباره، حساب قبلی و دو hash ثبت‌شده را حفظ کردند.
+- تغییرات فاز در schema و repository پایگاه داده، runtime/config و تست دیتابیس API، تنظیمات Kit و migration/metadata، پروندهٔ نقش‌ها، lockfile، نمونهٔ env، README و ADRها ثبت شده‌اند. تصمیم‌های باز ورود، مدت نشست و بازیابی، ورودی لازم برای این فاز نبودند.
+
+### DOUBLE CHECK — PASS برای Phase 01.B
+
+- مدل هفت جدول، یکتایی issuer/subject و مالک فعال، FK مرکب رسید به پروژه و عضویت همان Tenant، سیاست‌های FORCE RLS و مالکیت جداول را با ADR و کاتالوگ تطبیق دادم. بررسی دوم آزمون digest نشست، یکتایی هویت خارجی، ممنوعیت ساخت جدول موقت و تطابق hash فایل‌های SQL با history را اضافه کرد. مجوز CREATE پایگاه داده برای نیاز Kit به نقش migration محدود شد.
+- در اجرای مستقل دوم، `drizzle-kit migrate`، `test:tenancy` (۵ موفق)، `test:integration` (۱ موفق)، `drizzle-kit check` و `drizzle-kit generate` همگی با خروجی ۰. تولید مجدد هیچ migration جدیدی نساخت. آزمون با همان PID، scope بعد از commit و rollback را خالی دید. SQL بدون فیلتر فقط پروژهٔ صاحب حساب در scope را برگرداند و Staff و ID متقاطع رد شدند. قید مالک فعال، شروع با حساب غیرفعال، rollback جزئیات ساخت اولیه، retry و رقابت با کلیدهای یکسان و متفاوت آزموده شدند.
+- `pnpm lint` و `git diff --check` موفق بودند (۰). اسکن الگوهای عمومی credential روی فایل‌های کاری تطبیقی نداشت (rg=1). `git status --short --branch` فقط تغییرات این فاز و کار پیشین را نشان داد. شاخه main، HEAD برابر 6b94467. Commit و Push انجام نشدند. اسناد تصمیم‌نامه، معماری و فایل قوانین تغییر داده نشدند.
+- پوشش اجرا به Windows/Node 26 و PostgreSQL 17.7 محدود بود. ورود زندهٔ Telegram، رفتار WebView، مجوزهای Staff/Buyer در Runtime، محیط production و تمرین backup/restore در محدودهٔ این فاز نبودند. RLS به principal معتبر Backend و استفاده از SQL پارامتری متکی است. چرخه نشست، بازیابی، مدیریت کارکنان و ابزارهای عملیاتی به Gateهای مربوط ارجاع دارند.
+- وضعیت نهایی **PASS** برای Phase 01.B. آخرین نقطه، تأیید migration، جداسازی و سلامت فاز صفر است. دستور اجرای Windows و bash در [راهنمای محلی](phase-01b-database.md) ثبت شده است. گام بعد پس از تأیید سپهر تعیین می‌شود.

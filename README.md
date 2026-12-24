@@ -39,6 +39,10 @@ pnpm dev
 
 Readiness در صورت دسترسی به PostgreSQL پاسخ HTTP 200 و در صورت شکست بررسی پاسخ 503 می‌دهد. برای اجرای جداگانه، در سه ترمینال از `pnpm --filter @sepherix/api dev`، `pnpm --filter @sepherix/console dev` و `pnpm --filter @sepherix/storefront dev` استفاده کنید.
 
+## زیرساخت پایگاه داده Phase 01.B
+
+پس از بالا آمدن PostgreSQL و پیش از اجرای API، نقش‌های پایگاه داده را provision کنید، migration را اعمال کنید و رمز نقش اجرایی را در محیط محلی API تنظیم کنید. دستورهای PowerShell و bash و روش اجرای آزمون جداسازی در [راهنمای Phase 01.B](docs/phase-01b-database.md) آمده‌اند.
+
 ## بررسی
 
 ```text

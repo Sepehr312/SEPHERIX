@@ -20,11 +20,8 @@ export function readConfig(env: NodeJS.ProcessEnv) {
       host: "127.0.0.1",
       port: readPort(env.POSTGRES_PORT ?? "55432", "POSTGRES_PORT"),
       database: readValue(env.POSTGRES_DB ?? "sepherix", "POSTGRES_DB"),
-      user: readValue(env.POSTGRES_USER ?? "sepherix_dev", "POSTGRES_USER"),
-      password: readValue(
-        env.POSTGRES_PASSWORD ?? "local-dev-only",
-        "POSTGRES_PASSWORD",
-      ),
+      user: "sepherix_runtime",
+      password: env.POSTGRES_RUNTIME_PASSWORD ?? "",
       connectionTimeoutMillis: 1000,
       query_timeout: 1000,
     },
