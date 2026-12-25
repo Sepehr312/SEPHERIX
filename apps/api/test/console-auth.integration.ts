@@ -1109,6 +1109,20 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
                   createTenancy(pool),
                 );
               });
+              let dropBootstrapResponse = true;
+              browserApp.addHook("onSend", async (request, reply, payload) => {
+                if (
+                  dropBootstrapResponse &&
+                  request.method === "POST" &&
+                  request.routeOptions.url === "/api/console/bootstrap" &&
+                  reply.statusCode === 200
+                ) {
+                  dropBootstrapResponse = false;
+                  reply.hijack();
+                  reply.raw.destroy();
+                }
+                return payload;
+              });
               return browserApp.listen({ host: "127.0.0.1", port: 0 });
             },
             issue(challenge: string) {

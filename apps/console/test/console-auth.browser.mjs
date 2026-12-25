@@ -99,14 +99,6 @@ export async function runBrowserAuth({ origin, startApi, issue }) {
     await page.getByRole("link", { name: "ساخت اولین پروژه" }).click();
     await page.getByLabel("نام فروشگاه").fill("فروشگاه آزمایشی");
     await page.getByLabel("نام پروژه").fill("پروژهٔ بازیابی مرورگر");
-    let lost = false;
-    await page.route("**/api/console/bootstrap", async (route) => {
-      if (lost) return route.continue();
-      const response = await route.fetch();
-      assert.equal(response.status(), 200);
-      lost = true;
-      await route.abort("connectionreset");
-    });
     await page.getByRole("button", { name: "ساخت اولین پروژه" }).click();
     await page.getByRole("alert").waitFor();
     await page.getByRole("button", { name: "تلاش مجدد" }).click();
