@@ -36,6 +36,13 @@
       "when": 1798177793235,
       "tag": "0004_first_project_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798183112048,
+      "tag": "0005_rbac_core",
+      "breakpoints": true
     }
   ]
 }

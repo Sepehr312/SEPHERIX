@@ -172,3 +172,28 @@
 - اجرای دوم `npx.cmd --yes pnpm@10.32.1 lint` و `git diff --cached --check` موفق بود (۰). staged diff فقط ADR، تصمیم‌نامه و گزارش پیشرفت را نشان داد. مقایسه بیرون از docs تغییر محتوایی نداشت.
 - اسکن metadata، نشانی ایمیل شخصی در commit ادغام c2d8e7d و metadata نیازمند بررسی در 95c277d را یافت. هر دو در تاریخچهٔ شاخه روی origin هستند. مطابق بند ۷ AGENTS.md، Push متوقف شد. مقدار نشانی در گزارش درج نشده است.
 - Gate فاز BLOCKED است. نتیجهٔ CI روی اصلاح جدید، ادغام PR ۲، شاخهٔ 01.D.2 و پیاده‌سازی و آزمون PostgreSQL در انتظار رفع مانع انتشار هستند. آخرین نقطهٔ قابل ادامه، اصلاح محلی روی phase/01-d-1 است.
+
+## ۲۰۲۶-۱۲-۲۵ | رفع مانع انتشار و شروع Phase 01.D.2
+
+- سپهر استثنای محدود metadata قبلاً منتشرشدهٔ c2d8e7d را تصویب کرد. AGENTS.md نسخهٔ ۱.۳ در d01e688 ثبت شد. بررسی metadata 95c277d دامنهٔ رزروشده یا محلی را نشان داد. ایمیل noreply مخزن با حساب GitHub سپهر تطبیق داشت. اسکن مسیرهای حساس، الگوهای credential و git fsck موفق بود.
+- 29980c7 و d01e688 با Push عادی منتشر شدند. head شاخه و PR با d01e688 تطبیق داشت. [CI شمارهٔ ۲](https://github.com/Sepehr312/SEPHERIX/actions/runs/51745899452) تمام مراحل را روی همان SHA موفق ثبت کرد. اجرای پایهٔ محلی lint، typecheck، build، migration و آزمون‌های پایه (۲)، readiness (۱)، tenancy (۵) و auth (۹) هم موفق بود.
+- ادغام مجاز با merge commit محلی و ایمیل noreply تأییدشده انجام شد. GitHub و ref اصلی هردو 9ad0a0a را تأیید کردند. شاخهٔ phase/01-d-2 از همان main ساخته شد.
+
+### پیاده‌سازی هسته و اجرای محلی
+
+- قراردادها در `apps/api/src/rbac.ts` و اجرای سمت سرور در `db/tenancy.ts` و `db/platform-authorization.ts` قرار دارند. HTTP پروژه از نشست Console استفاده می‌کند. Staff تخصیص‌یافته فقط شناسهٔ پروژه، شناسهٔ Tenant و نام پروژه را می‌گیرد. نقش ارسالی کلاینت در تصمیم دخیل نیست.
+- migration 0005 شامل تخصیص Staff، grant محدود پلتفرم، Audit و RLS است. تخصیص و لغو داخلی به مالک فعال همان Tenant محدودند. تغییر وضعیت عضویت Staff تخصیص‌های قبلی را در همان تراکنش باطل می‌کند. تغییر واقعی تخصیص و grant همراه Audit ثبت می‌شود. نقش مجزای `sepherix_platform` فقط تابع تشخیص grant خودش را اجرا می‌کند.
+- برای DB آزمایشی، پیش از migration دوباره `infra/database-roles.sql` را با کاربر provisioning اجرا کنید. `POSTGRES_DB` باید با `sepherix_test_` شروع شود. `POSTGRES_PORT`، `POSTGRES_RUNTIME_PASSWORD`، `POSTGRES_PLATFORM_PASSWORD` و `MIGRATION_DATABASE_URL` را برای نقش‌های جدا تنظیم کنید. دستورهای مشترک PowerShell و bash پس از تنظیم محیط عبارت‌اند از `pnpm --filter @sepherix/api exec drizzle-kit migrate`، `pnpm --filter @sepherix/api test:tenancy` و `pnpm --filter @sepherix/api test:auth`. GUIDهای fixture و اعتبارنامه‌های ثابت CI مصنوعی‌اند.
+- اعطای نقش پلتفرم، دعوت عمومی، انتقال مالکیت و نمایش Audit در محصول فعال نیستند. فرآیند عملیاتی و سیاست نگهداری Audit برای تصمیم مالک باز هستند. احراز واقعی Telegram و Buyer در فاز ۰۳ است.
+
+### اعتبارسنجی اولیه
+
+- در Windows و PostgreSQL 17، migration از DB آزمایشی با ledger 0004 و دادهٔ موجود، typecheck و آزمون‌های tenancy (۷) و auth (۹) موفق بودند (۰). آزمون HTTP، جعل هدر نقش و شناسه، محدودیت فیلدهای Staff و رد نشست موجود پس از لغو را ارزیابی کرد. آزمون DB جداسازی Tenant و Project، grant پلتفرم و اتمیک بودن Audit را پوشش داد.
+
+### DOUBLE CHECK — بازبینی محلی
+
+- بررسی دوم قفل ردیف‌های حساب و عضویت، یک snapshot برای خواندن نقش و پروژه، scope ناقص، بازگشت connection و دسترسی مستقیم هر نقش را پوشش داد. آزمون هم‌زمانی وقوع انتظار روی قفل عضویت را ثبت می‌کند و بعد از commit لغو، تخصیص را رد می‌کند.
+- اجرای آزمایشی نسخهٔ میانی migration در مسیر ارتقا، خطای 42501 در تعریف تنظیمات audit روی تابع با نقش migrator داد. آن تنظیمات با ذخیره و بازگرداندن context محلی جایگزین شدند. نسخهٔ نهایی روی DB خالی و روی DB دارای 0004 و پروژهٔ قبلی اعمال شد (۰). خواندن پروژهٔ قبلی از نقش runtime پس از ارتقا و آزمون tenancy مجدد (۷) موفق بود (۰).
+
+- اجرای کامل دوم در 17.7 شامل `lint`، `typecheck`، `build`، `test` (۲)، `drizzle-kit check/migrate`، `test:integration` (۱)، `test:tenancy` (۷) و `test:auth` (۹) با خروجی ۰ و بدون skip بود. build هشدار قبلی DEP0205 را داشت. پس از checkout، Prettier در Windows به‌خاطر CRLF محلی ADR ابتدا خطا داد. قالب‌بندی محلی دوباره اجرا شد و diff محتوایی ADR خالی بود.
+- checkpoint تحویل، آزمون محلی PASS و CI شاخهٔ پیاده‌سازی در انتظار اجراست. پس از تأیید CI، PR برای بازبینی سپهر باز می‌ماند.

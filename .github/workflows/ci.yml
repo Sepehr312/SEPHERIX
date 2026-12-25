@@ -30,6 +30,7 @@ jobs:
       POSTGRES_DB: sepherix_test_ci
       POSTGRES_PORT: "55432"
       POSTGRES_RUNTIME_PASSWORD: ci-only-runtime
+      POSTGRES_PLATFORM_PASSWORD: ci-only-platform
       MIGRATION_DATABASE_URL: postgresql://sepherix_migrator:ci-only-migrator@127.0.0.1:55432/sepherix_test_ci
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -51,6 +52,7 @@ jobs:
           docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d "$POSTGRES_DB" <<'SQL'
           ALTER ROLE sepherix_migrator PASSWORD 'ci-only-migrator';
           ALTER ROLE sepherix_runtime PASSWORD 'ci-only-runtime';
+          ALTER ROLE sepherix_platform PASSWORD 'ci-only-platform';
           SQL
       - run: npx --yes pnpm@10.32.1 --filter @sepherix/api exec drizzle-kit migrate
       - run: npx --yes pnpm@10.32.1 --filter @sepherix/api test:integration
