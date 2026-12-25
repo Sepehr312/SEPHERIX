@@ -17,14 +17,14 @@ try {
   const origin = `http://127.0.0.1:${port}`;
   browser = await chromium.launch({ channel: process.env.SEPHERIX_BROWSER });
   const context = await browser.newContext({
-    viewport: { width: 390, height: 900 },
+    viewport: { width: 390, height: 780 },
     hasTouch: true,
   });
   const page = await context.newPage();
   const project = {
     tenantId: "9d1c2095-665f-4d0a-86c0-dc0d224eca41",
     projectId: "a47c0a3f-7c35-4c75-9c52-815c8b876105",
-    name: "فروشگاه آزمایشی کوهستان",
+    name: "فروشگاه من",
     status: "draft",
   };
   let signedIn = false;
@@ -76,7 +76,7 @@ try {
     const main = page.getByRole("main");
     await main.getByRole("heading", { level: 1 }).waitFor();
     for (const width of [320, 360, 390, 768, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
+      await page.setViewportSize({ width, height: 780 });
       for (const theme of ["light", "dark"]) {
         await page.getByLabel("ظاهر").selectOption(theme);
         const layout = await page.evaluate(() => ({
@@ -94,14 +94,14 @@ try {
             [],
             name,
           );
-          if (screenshotDir)
+          if (screenshotDir && name.startsWith("home-"))
             await page.screenshot({
               path: join(screenshotDir, `${name}-${theme}.png`),
             });
         }
       }
     }
-    await page.setViewportSize({ width: 390, height: 900 });
+    await page.setViewportSize({ width: 390, height: 780 });
   }
 
   await page.goto(origin + "/console");
@@ -142,8 +142,15 @@ try {
   await page.getByText("ویرایش و شخصی‌سازی پروژه", { exact: false }).waitFor();
   await navigation.getByRole("link", { name: "خانه" }).click();
   await checkLayout("home-project");
+  await page.getByRole("link", { name: /پیش‌نویس‌ها/ }).click();
+  await page.getByRole("heading", { name: "پیش‌نویس‌ها" }).waitFor();
+  await page.getByRole("heading", { name: project.name }).waitFor();
+  await page.getByRole("link", { name: "همهٔ پروژه‌ها" }).click();
+  await page.getByRole("heading", { name: "پروژه‌های من" }).waitFor();
+  await navigation.getByRole("link", { name: "خانه" }).click();
+  await page.getByRole("heading", { name: project.name }).waitFor();
   await page.reload();
-  await page.getByRole("link", { name: "ادامهٔ " + project.name }).click();
+  await page.getByRole("link", { name: "ادامه ساخت" }).click();
   await page.getByText("ویرایش و شخصی‌سازی پروژه", { exact: false }).waitFor();
   listStatus = 503;
   await page.reload();

@@ -72,7 +72,7 @@ export async function runBrowserAuth({ origin, startApi, issue }) {
     assert.equal(new URL(page.url()).search, "?login=cancelled");
     cancel = false;
     await login.click();
-    await page.getByRole("heading", { name: "به سپهریکس خوش آمدید" }).waitFor();
+    await page.getByRole("heading", { name: "فروشگاه خودت را بساز" }).waitFor();
     assert.equal(page.url(), origin + "/console");
     const [initialCookie] = (await context.cookies()).filter(
       ({ name }) => name === "sepherix_console",
@@ -90,7 +90,7 @@ export async function runBrowserAuth({ origin, startApi, issue }) {
     });
     assert.equal(rotate.status(), 303);
     await page.goto(rotate.headers().location);
-    await page.getByRole("heading", { name: "به سپهریکس خوش آمدید" }).waitFor();
+    await page.getByRole("heading", { name: "فروشگاه خودت را بساز" }).waitFor();
     const cookie = (await context.cookies()).find(
       ({ name }) => name === initialCookie.name,
     );
@@ -145,10 +145,10 @@ export async function runBrowserAuth({ origin, startApi, issue }) {
       401,
     );
     await login.click();
-    await page.getByRole("heading", { name: "به سپهریکس خوش آمدید" }).waitFor();
     await page
-      .getByRole("link", { name: "ادامهٔ پروژهٔ بازیابی مرورگر" })
+      .getByRole("heading", { name: "پروژهٔ بازیابی مرورگر" })
       .waitFor();
+    await page.getByRole("link", { name: "ادامه ساخت" }).waitFor();
   } finally {
     await browser?.close();
     await server?.close();

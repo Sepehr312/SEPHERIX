@@ -6,13 +6,20 @@ import {
   type MouseEvent,
 } from "react";
 import {
+  Box,
   Folder,
   House,
   LayoutGrid,
+  Moon,
+  Sun,
+  SquarePlus,
   Plus,
   ShoppingBag,
   User,
 } from "lucide-react";
+import { ConsoleHome } from "./home";
+import brandCarbon from "./assets/sepherix-mark.png";
+import brandWhite from "./assets/sepherix-mark-white.png";
 import { Landing } from "./landing";
 import {
   BottomNavigation,
@@ -26,6 +33,7 @@ import {
   TextInput,
 } from "./ui/components";
 import "./landing.css";
+import "./home.css";
 
 type Theme = "auto" | "light" | "dark";
 type Project = {
@@ -209,8 +217,8 @@ export function Console() {
     )
       return;
     event.preventDefault();
-    if (link.pathname === path) return;
-    history.pushState(null, "", link.pathname);
+    if (link.pathname === path && link.search === location.search) return;
+    history.pushState(null, "", link.pathname + link.search);
     setPath(link.pathname);
     setSearch("");
     setMutationError("");
@@ -294,16 +302,29 @@ export function Console() {
     void mutate(session, draft);
   }
 
+  function changeTheme(value: string) {
+    if (value === "auto" || value === "light" || value === "dark") {
+      setTheme(value);
+      localStorage.setItem("sepherix-theme", value);
+    }
+  }
+
   const current =
     state.kind === "ready"
       ? state.projects.find((project) => project.projectId === selected)
       : undefined;
   const first = state.kind === "ready" ? state.projects[0] : undefined;
   const query = search.trim().toLocaleLowerCase("fa");
+  const draftsOnly =
+    view === "projects" &&
+    new URLSearchParams(location.search).get("status") === "draft";
+  const isHome = state.kind === "ready" && view === "home";
   const visible =
     state.kind === "ready"
-      ? state.projects.filter((project) =>
-          project.name.toLocaleLowerCase("fa").includes(query),
+      ? state.projects.filter(
+          (project) =>
+            (!draftsOnly || project.status === "draft") &&
+            project.name.toLocaleLowerCase("fa").includes(query),
         )
       : [];
   const createLink = (
@@ -316,37 +337,64 @@ export function Console() {
     <div
       ref={surface}
       onClick={navigate}
-      className="ds console-landing"
+      className={
+        isHome ? "ds console-landing console-home" : "ds console-landing"
+      }
       data-palette={palette}
       data-theme={theme}
     >
-      <header className="console-landing-header">
-        <a href="/console" className="console-wordmark">
-          <bdi lang="en">SEPHERIX</bdi>
-        </a>
-        <div className="console-header-actions">
-          {state.kind === "ready" && (
-            <a className="ds-button ds-secondary" href="/console/account">
-              حساب
-            </a>
-          )}
-          <Select
-            label="ظاهر"
-            value={theme}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              if (value === "auto" || value === "light" || value === "dark") {
-                setTheme(value);
-                localStorage.setItem("sepherix-theme", value);
-              }
-            }}
-          >
-            <option value="auto">خودکار</option>
-            <option value="light">روز</option>
-            <option value="dark">شب</option>
-          </Select>
-        </div>
-      </header>
+      {isHome ? (
+        <header className="console-landing-header">
+          <label className="home-theme">
+            <Sun className="home-sun" aria-hidden="true" />
+            <Moon className="home-moon" aria-hidden="true" />
+            <select
+              aria-label="ظاهر"
+              value={theme}
+              onChange={(event) => changeTheme(event.currentTarget.value)}
+            >
+              <option value="auto">خودکار</option>
+              <option value="light">روز</option>
+              <option value="dark">شب</option>
+            </select>
+          </label>
+          <a href="/console" className="home-brand" aria-label="SEPHERIX">
+            <img src={brandCarbon} width="350" height="75" alt="" />
+            <img
+              className="home-brand-white"
+              src={brandWhite}
+              width="350"
+              height="75"
+              alt=""
+            />
+          </a>
+          <a className="home-account" href="/console/account" aria-label="حساب">
+            <User aria-hidden="true" />
+          </a>
+        </header>
+      ) : (
+        <header className="console-landing-header">
+          <a href="/console" className="console-wordmark">
+            <bdi lang="en">SEPHERIX</bdi>
+          </a>
+          <div className="console-header-actions">
+            {state.kind === "ready" && (
+              <a className="ds-button ds-secondary" href="/console/account">
+                حساب
+              </a>
+            )}
+            <Select
+              label="ظاهر"
+              value={theme}
+              onChange={(event) => changeTheme(event.currentTarget.value)}
+            >
+              <option value="auto">خودکار</option>
+              <option value="light">روز</option>
+              <option value="dark">شب</option>
+            </Select>
+          </div>
+        </header>
+      )}
       {state.kind === "landing" && <Landing available={state.available} />}
       {state.kind === "loading" && (
         <main className="console-content">
@@ -375,59 +423,15 @@ export function Console() {
         <>
           <main className="console-content">
             {view === "home" && (
-              <>
-                <h1>به سپهریکس خوش آمدید</h1>
-                <div className="console-home-grid">
-                  <GlassCard className="console-feature">
-                    <Plus aria-hidden="true" />
-                    <h2>پروژهٔ جدید</h2>
-                    {state.canCreateFirstProject ? (
-                      <>
-                        <p>با یک نام برای فروشگاه و پروژه شروع کنید.</p>
-                        {createLink}
-                      </>
-                    ) : (
-                      <p>ساخت پروژهٔ دیگر هنوز در دسترس نیست.</p>
-                    )}
-                  </GlassCard>
-                  <GlassCard className="console-feature">
-                    <Folder aria-hidden="true" />
-                    <h2>پروژه‌های شما</h2>
-                    {first ? (
-                      <>
-                        <p>
-                          {state.projects.length.toLocaleString("fa")} پروژهٔ در
-                          دسترس
-                          {state.projects.some(
-                            (project) => project.status === "draft",
-                          ) &&
-                            `، ${state.projects.filter((project) => project.status === "draft").length.toLocaleString("fa")} پیش‌نویس`}
-                        </p>
-                        <a
-                          className="ds-button ds-secondary"
-                          href="/console/projects"
-                          data-continue="true"
-                        >
-                          ادامهٔ {first.name}
-                        </a>
-                      </>
-                    ) : (
-                      <p>هنوز پروژه‌ای در حساب شما در دسترس نیست.</p>
-                    )}
-                    <a href="/console/projects">همهٔ پروژه‌ها</a>
-                  </GlassCard>
-                  <GlassCard className="console-feature">
-                    <ShoppingBag aria-hidden="true" />
-                    <h2>فروشگاه ترکیبی تلگرام</h2>
-                    <p>برای عرضهٔ کالای فیزیکی، محصول دیجیتال و خدمات.</p>
-                    <a href="/console/templates">معرفی قالب</a>
-                  </GlassCard>
-                </div>
-              </>
+              <ConsoleHome
+                projects={state.projects}
+                canCreateFirstProject={state.canCreateFirstProject}
+              />
             )}
             {view === "projects" && (
               <>
-                <h1>پروژه‌های من</h1>
+                <h1>{draftsOnly ? "پیش‌نویس‌ها" : "پروژه‌های من"}</h1>
+                {draftsOnly && <a href="/console/projects">همهٔ پروژه‌ها</a>}
                 {state.projects.length > 0 && (
                   <SearchInput
                     label="جست‌وجو در پروژه‌ها"
@@ -439,7 +443,7 @@ export function Console() {
                   <GlassCard>
                     <EmptyState
                       title={
-                        state.projects.length
+                        draftsOnly || state.projects.length
                           ? "پروژه‌ای پیدا نشد"
                           : "پروژه‌ای در دسترس نیست"
                       }
@@ -447,9 +451,11 @@ export function Console() {
                         state.canCreateFirstProject ? createLink : undefined
                       }
                     >
-                      {state.projects.length
-                        ? "نام دیگری را جست‌وجو کنید."
-                        : "پروژه‌های مجاز حساب در این صفحه نمایش داده می‌شوند."}
+                      {draftsOnly && !query
+                        ? "پیش‌نویسی در این حساب در دسترس نیست."
+                        : state.projects.length
+                          ? "نام دیگری را جست‌وجو کنید."
+                          : "پروژه‌های مجاز حساب در این صفحه نمایش داده می‌شوند."}
                     </EmptyState>
                   </GlassCard>
                 )}
@@ -558,13 +564,21 @@ export function Console() {
               {
                 href: "/console/templates",
                 label: "قالب‌ها",
-                icon: <LayoutGrid aria-hidden="true" />,
+                icon: isHome ? (
+                  <Box aria-hidden="true" />
+                ) : (
+                  <LayoutGrid aria-hidden="true" />
+                ),
                 current: view === "templates",
               },
               {
                 href: "/console/create",
                 label: "ساخت",
-                icon: <Plus aria-hidden="true" />,
+                icon: isHome ? (
+                  <SquarePlus aria-hidden="true" />
+                ) : (
+                  <Plus aria-hidden="true" />
+                ),
                 current: view === "create",
               },
               {

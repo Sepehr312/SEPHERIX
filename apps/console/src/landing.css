@@ -48,7 +48,6 @@
   font-weight: 750;
 }
 
-.console-home-grid,
 .console-feature,
 .console-project-row {
   display: grid;
@@ -143,14 +142,6 @@
 @media (min-width: 48rem) {
   .console-landing-grid {
     grid-template-columns: 3fr 2fr;
-  }
-
-  .console-home-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .console-home-grid > :first-child {
-    grid-column: 1 / -1;
   }
 
   .console-project-row {
