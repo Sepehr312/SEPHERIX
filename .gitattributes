@@ -1,0 +1,2 @@
+# Drizzle stores a hash of the migration file bytes in its ledger.
+/apps/api/drizzle/*.sql text eol=lf
