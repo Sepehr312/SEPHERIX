@@ -119,6 +119,31 @@ export function createTenancy(pool: Pool) {
   }
 
   return {
+    listProjects(userId: string) {
+      return withUser(userId, async (tx) => {
+        const { rows } = await tx.execute<{
+          tenantId: string;
+          projectId: string;
+          name: string;
+          status: "draft" | null;
+        }>(sql`
+          SELECT tenant_id AS "tenantId", project_id AS "projectId", name, status
+          FROM sepherix.console_project_list()
+        `);
+        const [membership] = await tx
+          .select({ userId: memberships.userId })
+          .from(memberships)
+          .where(eq(memberships.userId, userId))
+          .limit(1);
+        return {
+          projects: rows.map(({ status, ...project }) =>
+            status === null ? project : { ...project, status },
+          ),
+          canCreateFirstProject: !membership,
+        };
+      });
+    },
+
     readFirstOwnedProject(userId: string) {
       return withUser(userId, async (tx) => {
         const { rows } = await tx.execute<{

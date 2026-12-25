@@ -1,0 +1,52 @@
+# Phase 02.B.3 — ورود، خانه و پروژه‌های Console
+
+## مسیرها و قرارداد
+
+- React مسیرهای `/console`، `/console/projects`، `/console/create`، `/console/templates` و `/console/account` را ارائه می‌دهد. مسیر قالب‌ها معرفی قالب فروشگاه ترکیبی تلگرام است. ادامهٔ پروژه خلاصهٔ پروژهٔ مجاز را باز می‌کند. ترتیب کارت ادامه بر اساس جدیدترین زمان ایجاد در سرور است.
+- Fastify همان OIDC، callback و cookie نشست را مدیریت می‌کند. ورود با فرم POST و خروج با نشست و CSRF معتبر انجام می‌شود. در توسعه Vite، مسیرهای `/auth/*` و `/api/console/*` به Fastify محلی هدایت می‌شوند. آدرس عمومی Console و callback باید هم‌مبدأ باشند. در میزبانی build نیز همین دو پیشوند باید به Fastify و مسیرهای Console به `index.html` فرستاده شوند. نمونهٔ HTML قبلی برای اجرای مستقیم API در مسیر Fastify باقی مانده است.
+- `GET /api/console/projects` فهرست مجاز و `canCreateFirstProject` را برمی‌گرداند. مالک وضعیت پیش‌نویس را می‌بیند. DTO کارکنان به شناسهٔ پروژه، شناسهٔ Tenant و نام محدود است. فهرست از principal نشست و عضویت و تخصیص در PostgreSQL ساخته می‌شود. ایجاد پروژه فقط از مسیر bootstrap پروژهٔ اول انجام می‌شود. retry همان درخواست را می‌فرستد و پس از refresh فهرست از سرور بازیابی می‌شود.
+- هنگام بازگشت برگه، استفاده از دکمهٔ بازگشت مرورگر و مراجعه به مسیر دیگر، دادهٔ خصوصی تا پایان اعتبارسنجی مجدد پنهان می‌شود. خروج همان نشست سمت سرور را باطل می‌کند. تغییرات مجوز سمت سرور در بازخوانی بعدی منعکس می‌شوند. اطلاعات نشست، فهرست و فرم در حافظهٔ صفحه نگهداری می‌شوند.
+- نام متنی SEPHERIX جای نسخه‌های White و Carbon لوگو را گرفته است زیرا فایل تأییدشده در دسترس نبود. Browser از Pure Carbon و launch تلگرامی از Carbon Blue استفاده می‌کند. انتخاب حالت روز، شب یا خودکار در همان مرورگر حفظ می‌شود. پالت‌های آینده در سیستم طراحی موجودند.
+
+## اجرای محلی
+
+پس از نصب وابستگی‌ها، PostgreSQL را با نقش‌های [راهنمای پایگاه داده](phase-01b-database.md) آماده و محیط API را طبق [راهنمای احراز هویت](phase-01c1-authentication.md) تنظیم کنید. برای Console React در توسعه، `CONSOLE_ORIGIN=http://127.0.0.1:5173` و `API_PORT=3000` است. اجرای ورود واقعی به ثبت URIهای مجاز طبق مستندات Telegram و پذیرش Phase 03 وابسته است. سناریوی مرورگر و PostgreSQL با داده و ارائه‌دهندهٔ محلی اجرا می‌شود. [راهنمای رسمی Telegram Login](https://core.telegram.org/bots/telegram-login)
+
+در PowerShell و در ترمینال‌های جداگانه:
+
+```powershell
+npm.cmd exec --yes --package=pnpm@10.32.1 -- pnpm --filter @sepherix/api exec drizzle-kit migrate
+npm.cmd exec --yes --package=pnpm@10.32.1 -- pnpm --filter @sepherix/api dev
+npm.cmd exec --yes --package=pnpm@10.32.1 -- pnpm --filter @sepherix/console dev
+```
+
+در Bash و در ترمینال‌های جداگانه:
+
+```bash
+pnpm --filter @sepherix/api exec drizzle-kit migrate
+pnpm --filter @sepherix/api dev
+pnpm --filter @sepherix/console dev
+```
+
+رابط React در [Console محلی](http://127.0.0.1:5173/console) باز می‌شود. برای تست مرورگر، Playwright Chromium را با `pnpm --filter @sepherix/console exec playwright install chromium` نصب کنید یا `SEPHERIX_BROWSER=msedge` را برای Edge نصب‌شده تنظیم کنید.
+
+```powershell
+$env:SEPHERIX_BROWSER = "msedge"
+$env:SEPHERIX_BROWSER_AUTH = "1"
+npm.cmd exec --yes --package=pnpm@10.32.1 -- pnpm --filter @sepherix/api test:auth
+npm.cmd exec --yes --package=pnpm@10.32.1 -- pnpm --filter @sepherix/console test:console
+```
+
+```bash
+SEPHERIX_BROWSER_AUTH=1 pnpm --filter @sepherix/api test:auth
+pnpm --filter @sepherix/console test:console
+```
+
+آزمون `test:auth` به PostgreSQL آزمایشی با نام `sepherix_test_*`، نقش‌های جدا، migration اعمال‌شده و پورت آزاد ۵۲۸۱ برای آزمون مرورگر نیاز دارد. تست تصویری با `SEPHERIX_SCREENSHOTS` تصاویر را ثبت می‌کند. تصاویر از دادهٔ مصنوعی در عرض ۳۹۰ تهیه شده‌اند. آزمون مرورگری عرض‌های ۳۲۰، ۳۶۰، ۳۹۰، ۷۶۸ و ۱۴۴۰ را در هر دو تم بررسی می‌کند.
+
+| نما             | روز                                                   | شب                                                   |
+| --------------- | ----------------------------------------------------- | ---------------------------------------------------- |
+| ورود            | [تصویر](evidence/phase-02-b-3/landing-light.png)      | [تصویر](evidence/phase-02-b-3/landing-dark.png)      |
+| خانه بدون پروژه | [تصویر](evidence/phase-02-b-3/home-empty-light.png)   | [تصویر](evidence/phase-02-b-3/home-empty-dark.png)   |
+| خانه با پروژه   | [تصویر](evidence/phase-02-b-3/home-project-light.png) | [تصویر](evidence/phase-02-b-3/home-project-dark.png) |
+| پروژه‌ها        | [تصویر](evidence/phase-02-b-3/projects-light.png)     | [تصویر](evidence/phase-02-b-3/projects-dark.png)     |

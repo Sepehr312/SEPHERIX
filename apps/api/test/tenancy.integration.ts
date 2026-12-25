@@ -117,6 +117,19 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
           project_truncate: false,
         },
       ]);
+      const listPermission = await migration.query(`
+        SELECT
+          has_function_privilege('sepherix_runtime', 'sepherix.console_project_list()', 'EXECUTE') AS runtime,
+          has_function_privilege('sepherix_platform', 'sepherix.console_project_list()', 'EXECUTE') AS platform
+      `);
+      assert.deepEqual(listPermission.rows, [
+        { runtime: true, platform: false },
+      ]);
+      assert.deepEqual(
+        (await runtime.query("SELECT * FROM sepherix.console_project_list()"))
+          .rows,
+        [],
+      );
       const tables = await migration.query(`
       SELECT relname, relrowsecurity, relforcerowsecurity, pg_get_userbyid(relowner) AS owner
       FROM pg_class WHERE relnamespace = 'sepherix'::regnamespace AND relkind = 'r'

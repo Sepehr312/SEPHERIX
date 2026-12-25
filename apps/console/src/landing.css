@@ -1,0 +1,160 @@
+.console-landing {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: start;
+  gap: clamp(1.25rem, 5vh, 3rem);
+}
+
+.console-landing[hidden] {
+  display: none;
+}
+
+.console-landing-header,
+.console-landing-grid {
+  inline-size: min(100%, 62rem);
+  margin-inline: auto;
+}
+
+.console-landing-header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.console-header-actions {
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.console-content {
+  display: grid;
+  align-content: start;
+  inline-size: min(100%, 62rem);
+  margin-inline: auto;
+  padding-block-end: 6rem;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.console-content h1 {
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  font-weight: 800;
+}
+
+.console-content h2 {
+  font-size: 1.15rem;
+  font-weight: 750;
+}
+
+.console-home-grid,
+.console-feature,
+.console-project-row {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+}
+
+.console-feature,
+.console-project-row {
+  justify-items: start;
+}
+
+.console-feature form,
+.console-feature .ds-field {
+  inline-size: min(100%, 26rem);
+}
+
+.console-landing .ds-bottom-nav {
+  position: fixed;
+  z-index: 2;
+  inset-inline: max(
+    0.55rem,
+    env(safe-area-inset-left),
+    env(safe-area-inset-right)
+  );
+  inset-block-end: max(0.55rem, env(safe-area-inset-bottom));
+  inline-size: auto;
+  max-inline-size: 31rem;
+  margin-inline: auto;
+  gap: 0.125rem;
+}
+
+.console-landing .ds-bottom-nav a {
+  min-inline-size: 0;
+  padding-inline: 0.15rem;
+  border-color: transparent;
+  background: transparent;
+  font-size: 0.75rem;
+}
+
+.console-landing .ds-bottom-nav a[aria-current],
+.console-landing .ds-bottom-nav a:hover {
+  background: var(--ds-tint);
+}
+
+.console-wordmark {
+  font-weight: 750;
+  font-size: clamp(1.05rem, 3vw, 1.5rem);
+  letter-spacing: 0.075em;
+}
+
+.console-landing-grid {
+  display: grid;
+  align-self: start;
+  gap: 1rem;
+}
+
+.console-entry,
+.console-product {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 0.85rem;
+  padding: clamp(1.375rem, 5vw, 3rem);
+}
+
+.console-entry h1 {
+  max-inline-size: 15ch;
+  font-size: clamp(1.75rem, 5vw, 2.75rem);
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.console-product h2 {
+  font-size: 1.25rem;
+  font-weight: 750;
+}
+
+.console-entry form {
+  margin-block-start: 0.5rem;
+}
+
+.console-entry-icon {
+  display: grid;
+  inline-size: 3rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid currentColor;
+  border-radius: 0.9rem;
+}
+
+@media (min-width: 48rem) {
+  .console-landing-grid {
+    grid-template-columns: 3fr 2fr;
+  }
+
+  .console-home-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .console-home-grid > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .console-project-row {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+}

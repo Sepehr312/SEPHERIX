@@ -1,0 +1,166 @@
+/* global document */
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
+import { AxeBuilder } from "@axe-core/playwright";
+import { chromium } from "playwright";
+import { createServer } from "vite";
+
+const server = await createServer({
+  server: { host: "127.0.0.1", port: 5280, strictPort: false },
+});
+let browser;
+try {
+  await server.listen();
+  const { port } = server.httpServer.address();
+  const origin = `http://127.0.0.1:${port}`;
+  browser = await chromium.launch({ channel: process.env.SEPHERIX_BROWSER });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 900 },
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const project = {
+    tenantId: "9d1c2095-665f-4d0a-86c0-dc0d224eca41",
+    projectId: "a47c0a3f-7c35-4c75-9c52-815c8b876105",
+    name: "فروشگاه آزمایشی کوهستان",
+    status: "draft",
+  };
+  let signedIn = false;
+  let created = false;
+  let listStatus = 200;
+  const requests = [];
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/api/console/session", (route) =>
+    signedIn
+      ? route.fulfill({
+          json: { userId: "browser-fixture", csrfToken: "fixture" },
+        })
+      : route.fulfill({ status: 401 }),
+  );
+  await page.route("**/api/console/projects", (route) =>
+    route.fulfill({
+      status: listStatus,
+      json: {
+        projects: created ? [project] : [],
+        canCreateFirstProject: !created,
+      },
+    }),
+  );
+  await page.route("**/api/console/bootstrap", async (route) => {
+    assert.equal(route.request().headers()["x-csrf-token"], "fixture");
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) return route.abort("connectionreset");
+    created = true;
+    return route.fulfill({ json: project });
+  });
+  await page.route("**/auth/logout", (route) => {
+    assert.equal(route.request().headers()["x-csrf-token"], "fixture");
+    signedIn = false;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/auth/telegram/start", (route) => {
+    assert.equal(route.request().method(), "POST");
+    return route.fulfill({
+      status: 303,
+      headers: { location: "/console?login=cancelled" },
+    });
+  });
+
+  const screenshotDir = process.env.SEPHERIX_SCREENSHOTS;
+  if (screenshotDir) await mkdir(screenshotDir, { recursive: true });
+
+  async function checkLayout(name) {
+    const main = page.getByRole("main");
+    await main.getByRole("heading", { level: 1 }).waitFor();
+    for (const width of [320, 360, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const theme of ["light", "dark"]) {
+        await page.getByLabel("ظاهر").selectOption(theme);
+        const layout = await page.evaluate(() => ({
+          width: document.documentElement.clientWidth,
+          content: document.documentElement.scrollWidth,
+          direction: document.documentElement.dir,
+        }));
+        assert.equal(layout.direction, "rtl");
+        assert.equal(layout.content, layout.width, `${name} ${width} ${theme}`);
+        if (width === 390) {
+          await page.evaluate(() => document.fonts.ready);
+          const result = await new AxeBuilder({ page }).analyze();
+          assert.deepEqual(
+            result.violations.map(({ id }) => id),
+            [],
+            name,
+          );
+          if (screenshotDir)
+            await page.screenshot({
+              path: join(screenshotDir, `${name}-${theme}.png`),
+            });
+        }
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 900 });
+  }
+
+  await page.goto(origin + "/console");
+  await checkLayout("landing");
+  await page.getByRole("button", { name: "ورود با تلگرام" }).click();
+  await page.getByText("ورود لغو شد.", { exact: false }).waitFor();
+  await page.goto(origin + "/console?login=failed");
+  await page.getByRole("alert").waitFor();
+  signedIn = true;
+  await page.goto(origin + "/console#tgWebAppVersion=1");
+  await checkLayout("home-empty");
+  assert.equal(
+    await page.locator(".ds").getAttribute("data-palette"),
+    "telegram",
+  );
+  const navigation = page.getByRole("navigation", { name: "ناوبری اصلی" });
+  assert.deepEqual(await navigation.getByRole("link").allTextContents(), [
+    "خانه",
+    "قالب‌ها",
+    "ساخت",
+    "پروژه‌ها",
+    "حساب",
+  ]);
+  await page.getByRole("link", { name: "ساخت اولین پروژه" }).click();
+  await page.getByLabel("نام فروشگاه").fill("فروشگاه آزمایشی");
+  await page.getByLabel("نام پروژه").fill(project.name);
+  await page.getByRole("button", { name: "ساخت اولین پروژه" }).click();
+  await page.getByRole("alert").waitFor();
+  await page.getByRole("button", { name: "تلاش مجدد" }).click();
+  await page.waitForURL("**/console/projects");
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[0], requests[1]);
+  await checkLayout("projects");
+  await page.getByRole("searchbox").fill("نام ناموجود");
+  await page.getByText("پروژه‌ای پیدا نشد").waitFor();
+  await page.getByRole("searchbox").clear();
+  await page.getByRole("button", { name: "ادامهٔ پروژه" }).click();
+  await page.getByText("ویرایش و شخصی‌سازی پروژه", { exact: false }).waitFor();
+  await navigation.getByRole("link", { name: "خانه" }).click();
+  await checkLayout("home-project");
+  await page.reload();
+  await page.getByRole("link", { name: "ادامهٔ " + project.name }).click();
+  await page.getByText("ویرایش و شخصی‌سازی پروژه", { exact: false }).waitFor();
+  listStatus = 503;
+  await page.reload();
+  await page.getByRole("alert").getByText("ارتباط برقرار نشد").waitFor();
+  listStatus = 403;
+  await page.getByRole("button", { name: "تلاش مجدد" }).click();
+  await page.getByRole("alert").getByText("دسترسی رد شد").waitFor();
+  assert.equal(await page.getByText(project.name).count(), 0);
+  listStatus = 200;
+  await page.goto(origin + "/console/account");
+  await page.getByRole("button", { name: "خروج از این نشست" }).click();
+  await page.getByRole("button", { name: "ورود با تلگرام" }).waitFor();
+  await page.goBack();
+  await page.getByRole("button", { name: "ورود با تلگرام" }).waitFor();
+  assert.equal(await page.getByText(project.name).count(), 0);
+  assert.deepEqual(errors, []);
+} finally {
+  await browser?.close();
+  await server.close();
+}
