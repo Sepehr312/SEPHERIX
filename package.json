@@ -10,7 +10,7 @@
     "lint": "eslint apps && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm --filter @sepherix/api test",
+    "test": "pnpm --filter @sepherix/api test && pnpm --filter @sepherix/console test",
     "build": "pnpm -r build"
   },
   "devDependencies": {

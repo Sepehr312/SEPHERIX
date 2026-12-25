@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "build": "vite build"
+    "build": "vite build",
+    "test": "node --test test/components.test.mjs",
+    "test:ui": "node test/design-system.browser.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.2",
@@ -15,10 +17,12 @@
     "react-dom": "19.2.3"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@tailwindcss/vite": "4.1.18",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "4.7.0",
+    "playwright": "1.66.1",
     "tailwindcss": "4.1.18",
     "vite": "6.4.3"
   }
