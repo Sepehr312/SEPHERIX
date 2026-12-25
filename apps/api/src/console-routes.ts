@@ -40,6 +40,7 @@ type SecurityEvent =
   | "request_origin_rejected"
   | "csrf_rejected"
   | "tenant_access_rejected"
+  | "staff_access_rejected"
   | "login_rate_limited";
 
 function logSecurity(
@@ -324,6 +325,107 @@ export async function registerConsole(
         }
         throw error;
       }
+    },
+  );
+
+  type StaffPayload =
+    | { operation: "invite"; subjectId: string }
+    | { operation: "cancel"; subjectId: string }
+    | { operation: "revoke"; subjectId: string; grantId?: string }
+    | { operation: "accept"; invitationToken: string }
+    | {
+        operation: "assign" | "unassign";
+        subjectId: string;
+        projectId: string;
+        grantId?: string;
+      };
+  const uuidSchema = { type: "string", pattern: uuidPattern };
+  app.post<{ Params: { tenantId: string }; Body: StaffPayload }>(
+    "/api/console/tenants/:tenantId/staff",
+    {
+      schema: {
+        params: {
+          type: "object",
+          required: ["tenantId"],
+          properties: { tenantId: uuidSchema },
+        },
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["operation"],
+          properties: {
+            operation: { type: "string" },
+            subjectId: uuidSchema,
+            projectId: uuidSchema,
+            grantId: uuidSchema,
+            invitationToken: { type: "string", pattern: tokenPattern.source },
+          },
+          oneOf: [
+            {
+              properties: {
+                operation: { enum: ["invite", "cancel"] },
+              },
+              required: ["subjectId"],
+              maxProperties: 2,
+            },
+            {
+              properties: { operation: { const: "revoke" } },
+              required: ["subjectId"],
+              not: {
+                anyOf: [
+                  { required: ["projectId"] },
+                  { required: ["invitationToken"] },
+                ],
+              },
+            },
+            {
+              properties: { operation: { const: "accept" } },
+              required: ["invitationToken"],
+              maxProperties: 2,
+            },
+            {
+              properties: { operation: { enum: ["assign", "unassign"] } },
+              required: ["subjectId", "projectId"],
+              not: { required: ["invitationToken"] },
+            },
+          ],
+        },
+      },
+    },
+    async (request, reply) => {
+      const actor = await principal(request, reply, true);
+      if (!actor) return;
+      const body = request.body;
+      let invitationToken: string | undefined;
+      let command: Parameters<typeof tenancy.manageStaff>[2];
+      if (body.operation === "invite") {
+        invitationToken = token();
+        command = {
+          operation: "invite",
+          subjectId: body.subjectId,
+          inviteDigest: digest(invitationToken),
+        };
+      } else if (body.operation === "accept") {
+        command = {
+          operation: "accept",
+          inviteDigest: digest(body.invitationToken),
+        };
+      } else {
+        command = body;
+      }
+      const id = await tenancy.manageStaff(
+        actor.sessionDigest,
+        request.params.tenantId,
+        command,
+        request.id,
+      );
+      if (!id) {
+        logSecurity(request, "staff_access_rejected", actor.userId);
+        return reply.code(404).send({ error: "not_found" });
+      }
+      if (invitationToken)
+        return reply.code(201).send({ invitationId: id, invitationToken });
+      return reply.code(204).send();
     },
   );
 

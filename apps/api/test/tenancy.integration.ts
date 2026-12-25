@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { readMigrationFiles } from "drizzle-orm/migrator";
@@ -121,7 +121,7 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
       SELECT relname, relrowsecurity, relforcerowsecurity, pg_get_userbyid(relowner) AS owner
       FROM pg_class WHERE relnamespace = 'sepherix'::regnamespace AND relkind = 'r'
       ORDER BY relname`);
-      assert.equal(tables.rowCount, 12);
+      assert.equal(tables.rowCount, 13);
       for (const row of tables.rows) {
         const protectedTable = [
           "users",
@@ -131,6 +131,7 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
           "platform_role_grants",
           "project_staff_assignments",
           "rbac_audit_events",
+          "staff_invitations",
         ].includes(row.relname);
         assert.equal(row.owner, "sepherix_migrator");
         assert.equal(row.relrowsecurity, protectedTable);
@@ -145,6 +146,7 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
           "assignment_migration",
           "audit_insert",
           "audit_read",
+          "invitation_migration",
           "membership_migration",
           "membership_self",
           "platform_grant_migration",
@@ -184,6 +186,8 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
         "SELECT * FROM sepherix.platform_role_grants",
         "DELETE FROM sepherix.rbac_audit_events",
         "SELECT * FROM sepherix.rbac_audit_events",
+        "SELECT * FROM sepherix.staff_invitations",
+        "SELECT sepherix.change_staff_assignment(NULL, NULL, NULL, true, NULL)",
         "SELECT sepherix.has_platform_admin_grant()",
       ]) {
         await assert.rejects(runtime.query(query), { code: "42501" });
@@ -424,6 +428,34 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
   const employee = { kind: "console", userId: staff } as const;
   const platformActor = { kind: "platform", userId: staff } as const;
 
+  const staffSession = randomBytes(32).toString("hex");
+  const ownerSession = randomBytes(32).toString("hex");
+  await migration.query(
+    "INSERT INTO sepherix.console_sessions (digest, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour'), ($3, $4, now() + interval '1 hour')",
+    [staffSession, staff, ownerSession, alice],
+  );
+  function assignment(
+    service: typeof tenancy,
+    actor: typeof owner,
+    scope: { tenantId: string; projectId: string },
+    subjectId: string,
+    assign: boolean,
+    correlation: string,
+  ) {
+    return service
+      .manageStaff(
+        actor.userId === alice ? ownerSession : staffSession,
+        scope.tenantId,
+        {
+          operation: assign ? "assign" : "unassign",
+          subjectId,
+          projectId: scope.projectId,
+        },
+        correlation,
+      )
+      .then(Boolean);
+  }
+
   await t.test("staff scope, stale assignments and atomic audit", async () => {
     const read = (projectId: string) =>
       tenancy.readProject(employee, a.tenantId, projectId);
@@ -431,21 +463,16 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
     const correlation = randomUUID();
     const scope = { tenantId: a.tenantId, projectId: a.projectId };
     assert.equal(
-      await tenancy.changeStaffAssignment(
-        employee,
-        scope,
-        staff,
-        true,
-        correlation,
-      ),
+      await assignment(tenancy, employee, scope, staff, true, correlation),
       false,
     );
     assert.equal(
-      await tenancy.changeStaffAssignment(owner, b, staff, true, correlation),
+      await assignment(tenancy, owner, b, staff, true, correlation),
       false,
     );
     assert.equal(
-      await tenancy.changeStaffAssignment(
+      await assignment(
+        tenancy,
         owner,
         { ...scope, projectId: b.projectId },
         staff,
@@ -457,14 +484,8 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
     await assert.rejects(read(a.projectId), denied);
 
     await Promise.all([
-      tenancy.changeStaffAssignment(owner, scope, staff, true, correlation),
-      parallelTenancy.changeStaffAssignment(
-        owner,
-        scope,
-        staff,
-        true,
-        correlation,
-      ),
+      assignment(tenancy, owner, scope, staff, true, correlation),
+      assignment(parallelTenancy, owner, scope, staff, true, correlation),
     ]).then((results) => assert.deepEqual(results, [true, true]));
     assert.equal((await read(a.projectId)).id, a.projectId);
     await assert.rejects(read(extra), denied);
@@ -520,7 +541,8 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
       );
       await disable();
       assert.equal((await read(a.projectId)).id, a.projectId);
-      const concurrentAssign = parallelTenancy.changeStaffAssignment(
+      const concurrentAssign = assignment(
+        parallelTenancy,
         owner,
         scope,
         staff,
@@ -563,27 +585,100 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
       { action: "staff_revoked" },
     ]);
     assert.equal(
-      await tenancy.changeStaffAssignment(
-        owner,
-        scope,
-        staff,
-        true,
-        randomUUID(),
-      ),
+      await assignment(tenancy, owner, scope, staff, true, randomUUID()),
       true,
     );
     assert.equal((await read(a.projectId)).id, a.projectId);
     assert.equal(
-      await tenancy.changeStaffAssignment(
-        owner,
-        scope,
-        staff,
-        false,
-        randomUUID(),
-      ),
+      await assignment(tenancy, owner, scope, staff, false, randomUUID()),
       true,
     );
     await assert.rejects(read(a.projectId), denied);
+  });
+
+  await t.test("invitation rollback, cancellation race and audit", async () => {
+    const recipient = randomUUID();
+    const recipientSession = randomBytes(32).toString("hex");
+    const inviteDigest = randomBytes(32).toString("hex");
+    const correlation = randomUUID();
+    await migration.query("INSERT INTO sepherix.users (id) VALUES ($1)", [
+      recipient,
+    ]);
+    await migration.query(
+      "INSERT INTO sepherix.console_sessions (digest, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')",
+      [recipientSession, recipient],
+    );
+    const invite = await tenancy.manageStaff(
+      ownerSession,
+      a.tenantId,
+      { operation: "invite", subjectId: recipient, inviteDigest },
+      correlation,
+    );
+    assert.ok(invite);
+
+    const client = await runtime.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await client.query(
+        "SELECT sepherix.manage_staff('accept', $1, $2, NULL, NULL, $3, $4) AS id",
+        [recipientSession, a.tenantId, inviteDigest, correlation],
+      );
+      assert.deepEqual(result.rows, [{ id: recipient }]);
+      await client.query("ROLLBACK");
+      const state = await migration.query(
+        "SELECT accepted_at, revoked_at FROM sepherix.staff_invitations WHERE id = $1",
+        [invite],
+      );
+      assert.deepEqual(state.rows, [{ accepted_at: null, revoked_at: null }]);
+      assert.equal(
+        (
+          await migration.query(
+            "SELECT FROM sepherix.tenant_memberships WHERE tenant_id = $1 AND user_id = $2",
+            [a.tenantId, recipient],
+          )
+        ).rowCount,
+        0,
+      );
+
+      await client.query("BEGIN");
+      const cancel = await client.query(
+        "SELECT sepherix.manage_staff('cancel', $1, $2, $3, NULL, NULL, $4) AS id",
+        [ownerSession, a.tenantId, invite, correlation],
+      );
+      assert.deepEqual(cancel.rows, [{ id: recipient }]);
+      const accept = parallelTenancy.manageStaff(
+        recipientSession,
+        a.tenantId,
+        { operation: "accept", inviteDigest },
+        correlation,
+      );
+      let blocked = false;
+      for (let attempt = 0; attempt < 30 && !blocked; attempt++) {
+        const { rows } = await client.query<{ waiting: boolean }>(
+          "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS waiting",
+        );
+        blocked = rows[0]?.waiting === true;
+        if (!blocked) await delay(10);
+      }
+      await client.query("COMMIT");
+      assert.equal(await accept, null);
+      assert.equal(blocked, true);
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+    const events = await migration.query(
+      "SELECT action, actor_id, target_user_id FROM sepherix.rbac_audit_events WHERE correlation_id = $1 ORDER BY action",
+      [correlation],
+    );
+    assert.deepEqual(events.rows, [
+      {
+        action: "staff_invitation_revoked",
+        actor_id: alice,
+        target_user_id: recipient,
+      },
+      { action: "staff_invited", actor_id: alice, target_user_id: recipient },
+    ]);
   });
 
   await t.test(

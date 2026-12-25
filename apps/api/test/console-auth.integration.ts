@@ -342,8 +342,8 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     const headers = { origin, cookie: first, "x-csrf-token": actor.csrfToken };
     const payload = {
       requestId: randomUUID(),
-      tenantName: "فروشگاه آزمایشی",
-      projectName: "پروژه آزمایشی",
+      tenantName: "ÙØ±ÙˆØ´Ú¯Ø§Ù‡ Ø¢Ø²Ù…Ø§ÛŒØ´ÛŒ",
+      projectName: "Ù¾Ø±ÙˆÚ˜Ù‡ Ø¢Ø²Ù…Ø§ÛŒØ´ÛŒ",
     };
     const submit = (headers: Record<string, string>, body = payload) =>
       app.inject({
@@ -409,10 +409,81 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     const staffLogin = await begin(randomUUID(), {}, false, "192.0.2.41");
     const staffCookie = browserCookie(await finish(staffLogin), "session");
     const staff = await session(staffCookie);
-    await admin.query(
-      "INSERT INTO sepherix.tenant_memberships (tenant_id, user_id, role) VALUES ($1, $2, 'staff')",
-      [ids.tenantId, staff.userId],
+    const staffUrl = `/api/console/tenants/${ids.tenantId}/staff`;
+    const staffHeaders = {
+      origin,
+      cookie: staffCookie,
+      "x-csrf-token": staff.csrfToken,
+    };
+    const change = (payload: object, actorHeaders = headers, url = staffUrl) =>
+      app.inject({ method: "POST", url, headers: actorHeaders, payload });
+    const invite = { operation: "invite", subjectId: staff.userId };
+    assert.equal(
+      (await change({ ...invite, subjectId: actor.userId })).statusCode,
+      404,
     );
+    assert.equal((await change(invite, staffHeaders)).statusCode, 404);
+    assert.equal(
+      (
+        await change(
+          invite,
+          headers,
+          `/api/console/tenants/${randomUUID()}/staff`,
+        )
+      ).statusCode,
+      404,
+    );
+
+    async function issue() {
+      const response = await change(invite);
+      assert.equal(response.statusCode, 201);
+      assert.equal(response.headers["cache-control"], "no-store");
+      return response.json<{ invitationId: string; invitationToken: string }>();
+    }
+
+    const expired = await issue();
+    await admin.query(
+      "UPDATE sepherix.staff_invitations SET created_at = now() - interval '25 hours', expires_at = now() - interval '1 hour' WHERE id = $1",
+      [expired.invitationId],
+    );
+    const accept = (invitationToken: string, actorHeaders = staffHeaders) =>
+      change({ operation: "accept", invitationToken }, actorHeaders);
+    assert.equal((await accept(expired.invitationToken)).statusCode, 404);
+
+    const cancelled = await issue();
+    assert.equal((await change(invite)).statusCode, 404);
+    assert.equal(
+      (await accept(cancelled.invitationToken, headers)).statusCode,
+      404,
+    );
+    assert.equal(
+      (await change({ operation: "cancel", subjectId: cancelled.invitationId }))
+        .statusCode,
+      204,
+    );
+    assert.equal((await accept(cancelled.invitationToken)).statusCode, 404);
+
+    const live = await issue();
+    const stored = await admin.query<{ digest: string; lifetime: number }>(
+      "SELECT digest, extract(epoch FROM expires_at - created_at)::int AS lifetime FROM sepherix.staff_invitations WHERE id = $1",
+      [live.invitationId],
+    );
+    assert.deepEqual(stored.rows, [
+      { digest: hash(live.invitationToken).digest("hex"), lifetime: 86400 },
+    ]);
+
+    assert.deepEqual(
+      (
+        await Promise.all([
+          accept(live.invitationToken),
+          accept(live.invitationToken),
+        ])
+      )
+        .map(({ statusCode }) => statusCode)
+        .sort(),
+      [204, 404],
+    );
+    assert.equal((await change(invite)).statusCode, 404);
     const staffRead = () =>
       app.inject({
         url: projectUrl,
@@ -423,18 +494,14 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
         },
       });
     assert.equal((await staffRead()).statusCode, 404);
-    const tenancy = createTenancy(pool);
-    const owner = { kind: "console", userId: actor.userId } as const;
-    assert.equal(
-      await tenancy.changeStaffAssignment(
-        owner,
-        ids,
-        staff.userId,
-        true,
-        randomUUID(),
-      ),
-      true,
-    );
+    const assign = {
+      operation: "assign",
+      grantId: live.invitationId,
+      subjectId: staff.userId,
+      projectId: ids.projectId,
+    };
+    assert.equal((await change(assign, staffHeaders)).statusCode, 404);
+    assert.equal((await change(assign)).statusCode, 204);
     const assigned = await staffRead();
     assert.equal(assigned.statusCode, 200);
     assert.deepEqual(assigned.json(), {
@@ -442,17 +509,84 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       name: payload.projectName,
       tenantId: ids.tenantId,
     });
+    const ownerSessionToken = first.split("=")[1];
+    assert.ok(ownerSessionToken);
+    const ownerSessionDigest = hash(ownerSessionToken).digest("hex");
+    const {
+      rows: [originalSession],
+    } = await admin.query<{ created_at: Date }>(
+      "SELECT created_at FROM sepherix.console_sessions WHERE digest = $1",
+      [ownerSessionDigest],
+    );
+    assert.ok(originalSession);
+    await admin.query(
+      "UPDATE sepherix.console_sessions SET created_at = now() - interval '6 minutes' WHERE digest = $1",
+      [ownerSessionDigest],
+    );
     assert.equal(
-      await tenancy.changeStaffAssignment(
-        owner,
-        ids,
-        staff.userId,
-        false,
-        randomUUID(),
-      ),
-      true,
+      (await change({ ...assign, operation: "unassign" })).statusCode,
+      404,
+    );
+    assert.equal((await change(assign)).statusCode, 404);
+    assert.equal((await staffRead()).statusCode, 200);
+    await admin.query(
+      "UPDATE sepherix.console_sessions SET created_at = $2 WHERE digest = $1",
+      [ownerSessionDigest, originalSession.created_at],
+    );
+    assert.equal(
+      (await change({ ...assign, operation: "unassign" })).statusCode,
+      204,
     );
     assert.equal((await staffRead()).statusCode, 404);
+    assert.equal((await change(assign)).statusCode, 204);
+    assert.equal(
+      (
+        await change({
+          operation: "revoke",
+          subjectId: staff.userId,
+          grantId: live.invitationId,
+        })
+      ).statusCode,
+      204,
+    );
+    assert.equal((await change(assign)).statusCode, 404);
+    assert.equal((await staffRead()).statusCode, 404);
+    const renewal = await issue();
+    assert.equal((await accept(renewal.invitationToken)).statusCode, 204);
+    assert.equal((await change(assign)).statusCode, 404);
+    assert.equal((await staffRead()).statusCode, 404);
+    assert.equal(
+      (await change({ ...assign, grantId: renewal.invitationId })).statusCode,
+      204,
+    );
+    assert.equal((await staffRead()).statusCode, 200);
+    const staffEvents = await admin.query<{ action: string }>(
+      "SELECT action FROM sepherix.rbac_audit_events WHERE tenant_id = $1 AND target_user_id = $2 ORDER BY action",
+      [ids.tenantId, staff.userId],
+    );
+    assert.deepEqual(
+      staffEvents.rows.map(({ action }) => action),
+      [
+        "staff_assigned",
+        "staff_assigned",
+        "staff_assigned",
+        "staff_invitation_accepted",
+        "staff_invitation_accepted",
+        "staff_invitation_revoked",
+        "staff_invited",
+        "staff_invited",
+        "staff_invited",
+        "staff_invited",
+        "staff_membership_revoked",
+        "staff_revoked",
+        "staff_revoked",
+      ],
+    );
+    const capturedLogs = records.join("");
+    for (const invitation of [expired, cancelled, live, renewal]) {
+      assert.equal(capturedLogs.includes(invitation.invitationToken), false);
+    }
+
     assert.equal(
       (
         await app.inject({

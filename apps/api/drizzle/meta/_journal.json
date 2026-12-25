@@ -43,6 +43,13 @@
       "when": 1798183112048,
       "tag": "0005_rbac_core",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798184272683,
+      "tag": "0006_staff_invitations",
+      "breakpoints": true
     }
   ]
 }

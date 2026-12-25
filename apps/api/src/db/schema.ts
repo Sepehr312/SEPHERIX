@@ -83,6 +83,9 @@ export const memberships = schema
         .notNull()
         .references(() => users.id),
       role: membershipRole().notNull(),
+      staffGrantId: uuid("staff_grant_id").references(
+        () => staffInvitations.id,
+      ),
       status: accountStatus().notNull().default("active"),
       createdAt: createdAt(),
     },
@@ -260,5 +263,41 @@ export const rbacAuditEvents = schema
       createdAt: createdAt(),
     },
     (table) => [index().on(table.tenantId, table.createdAt)],
+  )
+  .enableRLS();
+
+export const staffInvitations = schema
+  .table(
+    "staff_invitations",
+    {
+      id: uuid().primaryKey().defaultRandom(),
+      tenantId: uuid("tenant_id")
+        .notNull()
+        .references(() => tenants.id),
+      targetUserId: uuid("target_user_id")
+        .notNull()
+        .references(() => users.id),
+      invitedBy: uuid("invited_by")
+        .notNull()
+        .references(() => users.id),
+      digest: text().notNull().unique(),
+      createdAt: createdAt(),
+      expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+      acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+      revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    },
+    (table) => [
+      index().on(table.tenantId, table.targetUserId),
+      check("staff_invitation_digest", sql`${table.digest} ~ '^[0-9a-f]{64}$'`),
+      check(
+        "staff_invitation_target",
+        sql`${table.targetUserId} <> ${table.invitedBy}`,
+      ),
+      check(
+        "staff_invitation_state",
+        sql`${table.expiresAt} > ${table.createdAt}
+        AND num_nonnulls(${table.acceptedAt}, ${table.revokedAt}) <= 1`,
+      ),
+    ],
   )
   .enableRLS();
