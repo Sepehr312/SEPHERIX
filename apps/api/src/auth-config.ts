@@ -8,7 +8,8 @@ export function readAuthConfig(env: NodeJS.ProcessEnv) {
   if (
     !clientId ||
     !/^\d+$/.test(clientId) ||
-    !clientSecret?.trim() ||
+    !clientSecret ||
+    !/^[\x21-\x7e]+$/.test(clientSecret) ||
     !origin
   ) {
     throw new Error(

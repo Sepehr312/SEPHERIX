@@ -182,3 +182,23 @@ export const consoleLoginChallenges = schema.table(
   },
   (table) => [index().on(table.expiresAt)],
 );
+
+export const consoleSecurityEvent = schema.enum("console_security_event", [
+  "session_issued",
+  "session_revoked",
+  "account_disabled",
+]);
+
+export const consoleSecurityEvents = schema.table(
+  "console_security_events",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    event: consoleSecurityEvent().notNull(),
+    userId: uuid("user_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index().on(table.userId, table.createdAt),
+    index().on(table.createdAt),
+  ],
+);

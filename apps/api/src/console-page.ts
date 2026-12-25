@@ -35,8 +35,13 @@ async function showSession() {
   const response = await fetch("/api/console/session");
   if (response.status === 401) {
     login.hidden = false;
-    status.textContent = new URLSearchParams(location.search).has("login")
-      ? "ورود تکمیل نشد. دوباره تلاش کنید."
+    const outcome = new URLSearchParams(location.search).get("login");
+    const messages = {
+      cancelled: "ورود لغو شد. می‌توانید دوباره تلاش کنید.",
+      failed: "ورود تکمیل نشد. دوباره تلاش کنید.",
+    };
+    status.textContent = Object.hasOwn(messages, outcome)
+      ? messages[outcome]
       : "برای ادامه با تلگرام وارد شوید.";
     if (location.search) history.replaceState(null, "", "/console");
     return;
