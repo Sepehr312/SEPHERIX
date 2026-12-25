@@ -6,6 +6,18 @@ import { memberships, projects } from "./schema.ts";
 
 type Database = NodePgDatabase;
 
+type StaffCommand =
+  | { operation: "invite"; subjectId: string; inviteDigest: string }
+  | { operation: "accept"; inviteDigest: string }
+  | { operation: "cancel"; subjectId: string }
+  | { operation: "revoke"; subjectId: string; grantId?: string }
+  | {
+      operation: "assign" | "unassign";
+      subjectId: string;
+      projectId: string;
+      grantId?: string;
+    };
+
 export class TenantAccessError extends Error {
   constructor(publiclyVisibleReason: "not_found" | "forbidden") {
     super(publiclyVisibleReason);
@@ -174,26 +186,26 @@ export function createTenancy(pool: Pool) {
       return { id: project.id, tenantId: project.tenantId, name: project.name };
     },
 
-    changeStaffAssignment(
-      actor: ConsolePrincipal,
-      scope: {
-        tenantId: string;
-        projectId: string;
-      },
-      staffId: string,
-      assign: boolean,
+    async manageStaff(
+      sessionDigest: string,
+      tenantId: string,
+      command: StaffCommand,
       correlationId: string,
     ) {
-      if (actor.kind !== "console") throw new TenantAccessError("forbidden");
-      return withUser(actor.userId, async (tx) => {
-        const { rows } = await tx.execute<{ changed: boolean }>(sql`
-          SELECT sepherix.change_staff_assignment(
-            ${scope.tenantId}::uuid, ${scope.projectId}::uuid, ${staffId}::uuid,
-            ${assign}, ${correlationId}::uuid
-          ) AS changed
-        `);
-        return rows[0]?.changed === true;
-      });
+      const { rows } = await pool.query<{ id: string | null }>(
+        "SELECT sepherix.manage_staff($1, $2, $3, $4, $5, $6, $7, $8) AS id",
+        [
+          command.operation,
+          sessionDigest,
+          tenantId,
+          "subjectId" in command ? command.subjectId : null,
+          "projectId" in command ? command.projectId : null,
+          "inviteDigest" in command ? command.inviteDigest : null,
+          correlationId,
+          "grantId" in command ? command.grantId : null,
+        ],
+      );
+      return rows[0]?.id ?? null;
     },
   };
 }
