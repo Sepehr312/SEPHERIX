@@ -1,8 +1,9 @@
-/* global document */
+/* global document, getComputedStyle */
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
+import { URLSearchParams } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
 import { chromium } from "playwright";
 import { createServer } from "vite";
@@ -78,7 +79,23 @@ try {
     for (const width of [320, 360, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 780 });
       for (const theme of ["light", "dark"]) {
-        await page.getByLabel("ظاهر").selectOption(theme);
+        if (name.startsWith("home-")) {
+          const current = await page
+            .locator(".ds")
+            .evaluate((element) => getComputedStyle(element).colorScheme);
+          if (current !== theme)
+            await page
+              .getByRole("button", { name: "تغییر حالت روز و شب" })
+              .click();
+          assert.equal(
+            await page
+              .locator(".ds")
+              .evaluate((element) => getComputedStyle(element).colorScheme),
+            theme,
+          );
+        } else {
+          await page.getByLabel("ظاهر").selectOption(theme);
+        }
         const layout = await page.evaluate(() => ({
           width: document.documentElement.clientWidth,
           content: document.documentElement.scrollWidth,
@@ -111,7 +128,14 @@ try {
   await page.goto(origin + "/console?login=failed");
   await page.getByRole("alert").waitFor();
   signedIn = true;
-  await page.goto(origin + "/console#tgWebAppVersion=1");
+  await page.emulateMedia({ colorScheme: "light" });
+  const launch = new URLSearchParams({
+    tgWebAppVersion: "1",
+    tgWebAppThemeParams: JSON.stringify({ bg_color: "#17212b" }),
+  });
+  await page.goto(origin + "/console#" + launch);
+  await page.getByRole("button", { name: "تغییر حالت روز و شب" }).waitFor();
+  assert.equal(await page.locator(".ds").getAttribute("data-theme"), "dark");
   await checkLayout("home-empty");
   assert.equal(
     await page.locator(".ds").getAttribute("data-palette"),

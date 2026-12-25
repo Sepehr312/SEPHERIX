@@ -21,6 +21,7 @@ import { ConsoleHome } from "./home";
 import brandCarbon from "./assets/sepherix-mark.png";
 import brandWhite from "./assets/sepherix-mark-white.png";
 import { Landing } from "./landing";
+import { useTelegramTheme } from "./telegram-theme";
 import {
   BottomNavigation,
   EmptyState,
@@ -64,7 +65,18 @@ function selectedTheme(): Theme {
 }
 
 export function Console() {
-  const [theme, setTheme] = useState(selectedTheme);
+  const [palette] = useState(() => {
+    if (new URLSearchParams(location.hash.slice(1)).has("tgWebAppVersion"))
+      sessionStorage.setItem("sepherix-palette", "telegram");
+    return sessionStorage.getItem("sepherix-palette") === "telegram"
+      ? "telegram"
+      : "web";
+  });
+  const [theme, setTheme] = useState(() =>
+    palette === "telegram" ? "auto" : selectedTheme(),
+  );
+  const telegramTheme = useTelegramTheme(palette === "telegram");
+  const displayTheme = theme === "auto" ? (telegramTheme ?? theme) : theme;
   const [state, setState] = useState<State>({ kind: "loading" });
   const [path, setPath] = useState(window.location.pathname.replace(/\/$/, ""));
   const [refresh, setRefresh] = useState(0);
@@ -86,13 +98,6 @@ export function Console() {
           : path === "/console/templates"
             ? "templates"
             : "home";
-  const [palette] = useState(() => {
-    if (new URLSearchParams(location.hash.slice(1)).has("tgWebAppVersion"))
-      sessionStorage.setItem("sepherix-palette", "telegram");
-    return sessionStorage.getItem("sepherix-palette") === "telegram"
-      ? "telegram"
-      : "web";
-  });
 
   useEffect(() => {
     let active: AbortController | undefined;
@@ -341,23 +346,25 @@ export function Console() {
         isHome ? "ds console-landing console-home" : "ds console-landing"
       }
       data-palette={palette}
-      data-theme={theme}
+      data-theme={displayTheme}
     >
       {isHome ? (
         <header className="console-landing-header">
-          <label className="home-theme">
+          <button
+            type="button"
+            className="home-theme"
+            aria-label="تغییر حالت روز و شب"
+            onClick={() => {
+              const dark =
+                displayTheme === "dark" ||
+                (displayTheme === "auto" &&
+                  matchMedia("(prefers-color-scheme: dark)").matches);
+              setTheme(dark ? "light" : "dark");
+            }}
+          >
             <Sun className="home-sun" aria-hidden="true" />
             <Moon className="home-moon" aria-hidden="true" />
-            <select
-              aria-label="ظاهر"
-              value={theme}
-              onChange={(event) => changeTheme(event.currentTarget.value)}
-            >
-              <option value="auto">خودکار</option>
-              <option value="light">روز</option>
-              <option value="dark">شب</option>
-            </select>
-          </label>
+          </button>
           <a href="/console" className="home-brand" aria-label="SEPHERIX">
             <img src={brandCarbon} width="350" height="75" alt="" />
             <img
