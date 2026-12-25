@@ -54,3 +54,5 @@ pnpm --filter @sepherix/api test:integration
 ```
 
 تست integration به PostgreSQL در حال اجرا با تنظیمات `.env` نیاز دارد. تست‌های عادی برای بررسی عدم دسترسی به PostgreSQL و اعتبارسنجی محیط مستقل از DB اجرا می‌شوند.
+
+برای پیکربندی ورود تلگرام و اجرای آزمون کنترل‌شدهٔ Console، [راهنمای Phase 01.C.1](docs/phase-01c1-authentication.md) را ببینید.

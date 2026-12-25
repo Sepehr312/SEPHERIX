@@ -8,12 +8,16 @@
     "test": "node --test --experimental-strip-types test/*.test.ts",
     "test:integration": "node --env-file-if-exists=../../.env --test --experimental-strip-types test/postgres.integration.ts",
     "test:tenancy": "node --test --experimental-strip-types test/tenancy.integration.ts",
+    "test:auth": "node --test --experimental-strip-types test/console-auth.integration.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
+    "@fastify/cookie": "11.1.6",
+    "@fastify/rate-limit": "10.3.0",
     "drizzle-orm": "0.45.4",
     "fastify": "5.7.4",
+    "openid-client": "6.9.1",
     "pg": "8.16.3"
   },
   "devDependencies": {

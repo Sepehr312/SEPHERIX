@@ -1,0 +1,588 @@
+import assert from "node:assert/strict";
+import {
+  createHash,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+  sign,
+} from "node:crypto";
+import test from "node:test";
+import { customFetch } from "openid-client";
+import pg from "pg";
+import { buildApp } from "../src/app.ts";
+import { readAuthConfig } from "../src/auth-config.ts";
+import { registerConsole } from "../src/console-routes.ts";
+import { readConfig } from "../src/config.ts";
+import { createConsoleAuthStore } from "../src/db/console-auth.ts";
+import { createTenancy } from "../src/db/tenancy.ts";
+import { createRuntime } from "../src/runtime.ts";
+import { createTelegramOidc } from "../src/telegram-oidc.ts";
+
+const origin = "https://console.example.invalid";
+const issuer = "https://oauth.telegram.org";
+const clientId = "123456";
+const clientSecret = "synthetic-client-secret";
+const hash = (value: string) => createHash("sha256").update(value);
+
+test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
+  const { postgres } = readConfig(process.env);
+  const migrationUrl = process.env.MIGRATION_DATABASE_URL;
+  assert.ok(migrationUrl && postgres.database.startsWith("sepherix_test_"));
+  const migrationTarget = new URL(migrationUrl);
+  assert.equal(migrationTarget.pathname, "/" + postgres.database);
+  assert.equal(migrationTarget.hostname, postgres.host);
+  assert.equal(Number(migrationTarget.port || 5432), postgres.port);
+  assert.equal(migrationTarget.username, "sepherix_migrator");
+  const pool = new pg.Pool(postgres);
+  const admin = new pg.Pool({ connectionString: migrationUrl });
+  const app = buildApp(async () => {});
+  t.after(async () => {
+    await app.close();
+    await Promise.all([pool.end(), admin.end()]);
+  });
+  const auth = readAuthConfig({
+    NODE_ENV: "production",
+    CONSOLE_ORIGIN: origin,
+    TELEGRAM_CLIENT_ID: clientId,
+    TELEGRAM_CLIENT_SECRET: clientSecret,
+  });
+  assert.ok(auth);
+  assert.equal(auth.idleSeconds, 900);
+  assert.equal(auth.absoluteSeconds, 43200);
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  });
+  const wrongKey = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  }).privateKey;
+  const oidc = createTelegramOidc(clientId, clientSecret);
+  type Code = {
+    challenge: string;
+    subject: string;
+    claimOverrides: object;
+    badSignature: boolean;
+  };
+  const codes = new Map<string, Code>();
+  let exchanges = 0;
+  let providerError: unknown;
+  oidc[customFetch] = async (url, options) => {
+    if (url === issuer + "/.well-known/jwks.json") {
+      return Response.json({
+        keys: [
+          { ...publicKey.export({ format: "jwk" }), kid: "test", alg: "RS256" },
+        ],
+      });
+    }
+    try {
+      assert.equal(url, issuer + "/token");
+      assert.equal(options.method, "POST");
+      const basic = new Headers(options.headers).get("authorization");
+      assert.ok(basic && basic.startsWith("Basic "));
+      assert.equal(
+        decodeURIComponent(
+          Buffer.from(basic.slice(6), "base64").toString("utf8"),
+        ),
+        clientId + ":" + clientSecret,
+      );
+      const body = new URLSearchParams(String(options.body));
+      assert.equal(body.get("client_id"), clientId);
+      assert.equal(
+        body.get("redirect_uri"),
+        origin + "/auth/telegram/callback",
+      );
+      assert.equal(body.get("grant_type"), "authorization_code");
+      const code = body.get("code") ?? "";
+      const issue = codes.get(code);
+      exchanges++;
+      if (
+        !issue ||
+        issue.challenge !==
+          hash(body.get("code_verifier") ?? "").digest("base64url")
+      ) {
+        return Response.json({ error: "invalid_grant" }, { status: 400 });
+      }
+      codes.delete(code);
+      const now = Math.floor(Date.now() / 1000);
+      const header = Buffer.from(
+        JSON.stringify({ alg: "RS256", kid: "test" }),
+      ).toString("base64url");
+      const payload = Buffer.from(
+        JSON.stringify({
+          iss: issuer,
+          aud: clientId,
+          sub: issue.subject,
+          iat: now,
+          exp: now + 60,
+          preferred_username: "same_name",
+          phone_number: "synthetic",
+          ...issue.claimOverrides,
+        }),
+      ).toString("base64url");
+      const input = header + "." + payload;
+      const signature = sign(
+        "RSA-SHA256",
+        Buffer.from(input),
+        issue.badSignature ? wrongKey : privateKey,
+      );
+      return Response.json({
+        access_token: "unused-test-token",
+        token_type: "Bearer",
+        id_token: input + "." + signature.toString("base64url"),
+      });
+    } catch (error) {
+      providerError = error;
+      throw error;
+    }
+  };
+  app.register(async (scope) => {
+    await registerConsole(
+      scope,
+      auth,
+      oidc,
+      createConsoleAuthStore(pool),
+      createTenancy(pool),
+    );
+  });
+
+  async function begin(
+    subject: string,
+    claimOverrides = {},
+    badSignature = false,
+  ) {
+    const response = await app.inject({
+      method: "POST",
+      url: "/auth/telegram/start",
+      headers: { origin, "content-type": "text/plain" },
+      payload: "",
+    });
+    assert.equal(response.statusCode, 303, response.body);
+    assert.equal(response.headers["cache-control"], "no-store");
+    const redirect = new URL(String(response.headers.location));
+    assert.equal(redirect.origin + redirect.pathname, issuer + "/auth");
+    assert.equal(redirect.searchParams.get("scope"), "openid");
+    assert.equal(redirect.searchParams.get("response_type"), "code");
+    assert.equal(redirect.searchParams.get("code_challenge_method"), "S256");
+    assert.equal(
+      redirect.searchParams.get("redirect_uri"),
+      origin + "/auth/telegram/callback",
+    );
+    const state = redirect.searchParams.get("state");
+    const challenge = redirect.searchParams.get("code_challenge");
+    assert.ok(state && challenge);
+    const code = randomUUID();
+    codes.set(code, { subject, challenge, claimOverrides, badSignature });
+    const callback =
+      "/auth/telegram/callback?" + new URLSearchParams({ state, code });
+    return { callback, browser: browserCookie(response, "login"), state, code };
+  }
+
+  type Flow = Awaited<ReturnType<typeof begin>>;
+  function finish(flow: Flow, previous?: string) {
+    return app.inject({
+      url: flow.callback,
+      headers: {
+        cookie: previous ? flow.browser + "; " + previous : flow.browser,
+      },
+    });
+  }
+  async function session(cookie: string) {
+    const response = await app.inject({
+      url: "/api/console/session",
+      headers: { cookie },
+    });
+    assert.equal(response.statusCode, 200, response.body);
+    return response.json<{ userId: string; csrfToken: string }>();
+  }
+  const alice = randomUUID();
+  const bob = randomUUID();
+
+  await t.test(
+    "login requires browser-bound state, unexpired challenge, PKCE and valid signed claims",
+    async () => {
+      assert.equal(
+        (await app.inject({ method: "POST", url: "/auth/telegram/start" }))
+          .statusCode,
+        403,
+      );
+      const flow = await begin(alice);
+      const startExchanges = exchanges;
+      const cases = [
+        { callback: flow.callback, browser: "" },
+        { ...flow, callback: flow.callback + "&state=" + flow.state },
+        {
+          ...flow,
+          callback: flow.callback.replace(
+            flow.state,
+            randomBytes(32).toString("base64url"),
+          ),
+        },
+      ];
+      for (const attempt of cases) {
+        const result = await app.inject({
+          url: attempt.callback,
+          headers: { cookie: attempt.browser },
+        });
+        assert.equal(result.headers.location, "/console?login=failed");
+      }
+      assert.equal(exchanges, startExchanges);
+
+      await admin.query(
+        "UPDATE sepherix.console_login_challenges SET expires_at = now() WHERE state_digest = $1",
+        [hash(flow.state).digest("hex")],
+      );
+      assert.equal(
+        (await finish(flow)).headers.location,
+        "/console?login=failed",
+      );
+      assert.equal(exchanges, startExchanges);
+
+      const pkce = await begin(alice);
+      const challenge = codes.get(pkce.code);
+      assert.ok(challenge);
+      challenge.challenge = "unexpected";
+      assert.equal(
+        (await finish(pkce)).headers.location,
+        "/console?login=failed",
+      );
+      for (const overrides of [
+        { iss: "https://unexpected.invalid" },
+        { aud: "wrong-audience" },
+        { exp: 1 },
+        { sub: "" },
+        { exp: undefined },
+        { exp: Math.floor(Date.now() / 1000) - 1 },
+        { iat: Math.floor(Date.now() / 1000) + 60 },
+        { aud: [clientId, "another-client"] },
+      ]) {
+        assert.equal(
+          (await finish(await begin(alice, overrides))).headers.location,
+          "/console?login=failed",
+        );
+      }
+      assert.equal(
+        (await finish(await begin(alice, {}, true))).headers.location,
+        "/console?login=failed",
+      );
+      assert.equal(providerError, undefined);
+      const identities = await admin.query(
+        "SELECT FROM sepherix.external_identities WHERE subject = $1",
+        [alice],
+      );
+      assert.equal(identities.rowCount, 0);
+    },
+  );
+
+  await t.test(
+    "concurrent callbacks are single use and repeated login rotates the session",
+    async () => {
+      const [first, second] = await Promise.all([begin(alice), begin(alice)]);
+      const results = await Promise.all([
+        finish(first),
+        finish(first),
+        finish(second),
+      ]);
+      const accepted = results.filter(
+        (result) => result.headers.location === "/console",
+      );
+      assert.equal(accepted.length, 2);
+      const [firstResult, secondResult] = accepted;
+      assert.ok(firstResult && secondResult);
+      const firstCookie = browserCookie(firstResult, "session");
+      const secondCookie = browserCookie(secondResult, "session");
+      assert.notEqual(firstCookie, secondCookie);
+      const actor = await session(firstCookie);
+      assert.deepEqual((await session(secondCookie)).userId, actor.userId);
+      const identities = await admin.query(
+        "SELECT FROM sepherix.external_identities WHERE subject = $1",
+        [alice],
+      );
+      assert.equal(identities.rowCount, 1);
+      const rotated = browserCookie(
+        await finish(await begin(alice), firstCookie),
+        "session",
+      );
+      assert.notEqual(rotated, firstCookie);
+      assert.equal(
+        (
+          await app.inject({
+            url: "/api/console/session",
+            headers: { cookie: firstCookie },
+          })
+        ).statusCode,
+        401,
+      );
+      assert.equal((await session(rotated)).userId, actor.userId);
+    },
+  );
+
+  await t.test("CSRF, private scope, idempotency, and logout", async () => {
+    const first = browserCookie(await finish(await begin(alice)), "session");
+    const second = browserCookie(await finish(await begin(bob)), "session");
+    const actor = await session(first);
+    const other = await session(second);
+    assert.notEqual(actor.userId, other.userId);
+    const headers = { origin, cookie: first, "x-csrf-token": actor.csrfToken };
+    const payload = {
+      requestId: randomUUID(),
+      tenantName: "فروشگاه آزمایشی",
+      projectName: "پروژه آزمایشی",
+    };
+    const submit = (headers: Record<string, string>, body = payload) =>
+      app.inject({
+        method: "POST",
+        url: "/api/console/bootstrap",
+        headers,
+        payload: body,
+      });
+    assert.equal((await submit({ origin })).statusCode, 401);
+    assert.equal((await submit({ origin, cookie: first })).statusCode, 403);
+    assert.equal(
+      (await submit({ ...headers, "x-csrf-token": other.csrfToken }))
+        .statusCode,
+      403,
+    );
+    assert.equal(
+      (await submit({ ...headers, origin: "https://external.invalid" }))
+        .statusCode,
+      403,
+    );
+    const [left, right] = await Promise.all([submit(headers), submit(headers)]);
+    assert.equal(left.statusCode, 200, left.body);
+    assert.equal(right.statusCode, 200, right.body);
+    const ids = left.json<{ tenantId: string; projectId: string }>();
+    assert.deepEqual(right.json(), ids);
+    assert.equal(
+      (await submit(headers, { ...payload, requestId: randomUUID() }))
+        .statusCode,
+      409,
+    );
+    assert.equal(
+      (await submit(headers, { ...payload, projectName: "different payload" }))
+        .statusCode,
+      409,
+    );
+    const projectUrl = `/api/console/tenants/${ids.tenantId}/projects/${ids.projectId}`;
+    const mine = await app.inject({
+      url: projectUrl,
+      headers: { cookie: first },
+    });
+    assert.equal(mine.statusCode, 200);
+    assert.equal(mine.json().status, "draft");
+    assert.equal((await app.inject({ url: projectUrl })).statusCode, 401);
+    assert.equal(
+      (await app.inject({ url: projectUrl, headers: { cookie: second } }))
+        .statusCode,
+      404,
+    );
+    assert.equal(
+      (
+        await app.inject({
+          url: projectUrl,
+          headers: { cookie: first, "sec-fetch-site": "cross-site" },
+        })
+      ).statusCode,
+      403,
+    );
+    const ownerCount = await admin.query(
+      "SELECT FROM sepherix.projects WHERE tenant_id = $1",
+      [ids.tenantId],
+    );
+    assert.equal(ownerCount.rowCount, 1);
+    assert.equal(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/auth/logout",
+          headers: { cookie: first },
+        })
+      ).statusCode,
+      403,
+    );
+    const logout = await app.inject({
+      method: "POST",
+      url: "/auth/logout",
+      headers,
+    });
+    assert.equal(logout.statusCode, 204);
+    assert.match(
+      String(logout.headers["set-cookie"]),
+      /Max-Age=0|Expires=Thu, 01 Jan 1970/i,
+    );
+    assert.equal(
+      (await app.inject({ url: projectUrl, headers: { cookie: first } }))
+        .statusCode,
+      401,
+    );
+    assert.equal(
+      (
+        await app.inject({
+          url: "/api/console/session",
+          headers: { cookie: second },
+        })
+      ).statusCode,
+      200,
+    );
+  });
+
+  await t.test(
+    "idle and absolute expiry, disabled accounts, and digest storage",
+    async () => {
+      for (const [created, seen, expiry] of [
+        [1200, 901, 1200],
+        [120, 60, -1],
+      ]) {
+        const cookie = browserCookie(await finish(await begin(bob)), "session");
+        const raw = cookie.split("=")[1];
+        assert.ok(raw);
+        const digest = hash(raw).digest("hex");
+        const db = await admin.query<{ seconds: number }>(
+          "SELECT extract(epoch from expires_at - created_at)::int AS seconds FROM sepherix.console_sessions WHERE digest = $1",
+          [digest],
+        );
+        assert.equal(db.rows[0]?.seconds, 43200);
+        assert.equal(
+          (
+            await admin.query(
+              "SELECT FROM sepherix.console_sessions WHERE digest = $1",
+              [raw],
+            )
+          ).rowCount,
+          0,
+        );
+        await admin.query(
+          `UPDATE sepherix.console_sessions SET created_at=now()-make_interval(secs => $2),
+         last_seen_at=now()-make_interval(secs => $3), expires_at=now()+make_interval(secs => $4)
+         WHERE digest=$1`,
+          [digest, created, seen, expiry],
+        );
+        assert.equal(
+          (
+            await app.inject({
+              url: "/api/console/session",
+              headers: { cookie },
+            })
+          ).statusCode,
+          401,
+        );
+      }
+
+      const cookie = browserCookie(await finish(await begin(bob)), "session");
+      const actor = await session(cookie);
+      await admin.query(
+        "UPDATE sepherix.users SET status = 'disabled' WHERE id = $1",
+        [actor.userId],
+      );
+      assert.equal(
+        (await finish(await begin(bob))).headers.location,
+        "/console?login=failed",
+      );
+      assert.equal(
+        (await app.inject({ url: "/api/console/session", headers: { cookie } }))
+          .statusCode,
+        401,
+      );
+      await admin.query(
+        "UPDATE sepherix.users SET status = 'active' WHERE id = $1",
+        [actor.userId],
+      );
+      assert.equal(
+        (await app.inject({ url: "/api/console/session", headers: { cookie } }))
+          .statusCode,
+        401,
+      );
+      const unknownCookie =
+        "__Host-sepherix_console=" + randomBytes(32).toString("base64url");
+      assert.equal(
+        (
+          await app.inject({
+            url: "/api/console/session",
+            headers: { cookie: unknownCookie },
+          })
+        ).statusCode,
+        401,
+      );
+    },
+  );
+  assert.equal(providerError, undefined);
+});
+
+function browserCookie(
+  response: { headers: Record<string, unknown> },
+  kind: "login" | "session",
+) {
+  const header = response.headers["set-cookie"];
+  const name =
+    kind === "login"
+      ? "__Host-sepherix_console_login"
+      : "__Host-sepherix_console";
+  const values = Array.isArray(header) ? header : [header];
+  const value = values.find(
+    (item): item is string =>
+      typeof item === "string" && item.startsWith(name + "="),
+  );
+  assert.ok(value, "Set-Cookie for " + kind + " missing");
+  for (const flag of [
+    /; Secure/i,
+    /; HttpOnly/i,
+    /; Path=\//i,
+    /; SameSite=Lax/i,
+  ])
+    assert.match(value, flag);
+  assert.doesNotMatch(value, /; Domain=/i);
+  return value.split(";")[0] ?? "";
+}
+
+test("normal runtime registers the Console only with complete valid configuration", async (t) => {
+  const localOrigin = "http://127.0.0.1:3000";
+  const settings = {
+    CONSOLE_ORIGIN: localOrigin,
+    TELEGRAM_CLIENT_ID: clientId,
+    TELEGRAM_CLIENT_SECRET: clientSecret,
+    CONSOLE_IDLE_SECONDS: "1",
+    CONSOLE_ABSOLUTE_SECONDS: "3",
+  };
+  assert.throws(
+    () => readAuthConfig({ ...settings, NODE_ENV: "production" }),
+    /HTTPS/,
+  );
+  assert.throws(
+    () => readAuthConfig({ CONSOLE_ORIGIN: localOrigin }),
+    /requires/,
+  );
+  assert.throws(
+    () => readAuthConfig({ ...settings, CONSOLE_IDLE_SECONDS: "0" }),
+    /positive integer/,
+  );
+  assert.equal(readAuthConfig(settings)?.idleSeconds, 1);
+  assert.equal(readAuthConfig(settings)?.absoluteSeconds, 3);
+  const local = createRuntime(
+    { ...process.env, ...settings, NODE_ENV: "test" },
+    false,
+  );
+  const disabled = createRuntime({}, false);
+  t.after(() => Promise.all([local.app.close(), disabled.app.close()]));
+  assert.equal((await disabled.app.inject("/console")).statusCode, 404);
+  const page = await local.app.inject("/console");
+  assert.equal(page.statusCode, 200);
+  assert.match(page.body, /dir="rtl"/);
+  assert.match(page.body, /\/console\.js/);
+  assert.match(
+    String(page.headers["content-security-policy"]),
+    /frame-ancestors 'none'/,
+  );
+  const script = await local.app.inject("/console.js");
+  assert.equal(script.statusCode, 200);
+  assert.match(script.body, /\/api\/console\/session/);
+  const start = await local.app.inject({
+    method: "POST",
+    url: "/auth/telegram/start",
+    headers: { origin: localOrigin, "content-type": "text/plain" },
+    payload: "",
+  });
+  assert.equal(start.statusCode, 303);
+  assert.match(String(start.headers["set-cookie"]), /^sepherix_console_login=/);
+  assert.equal(
+    (await local.app.inject("/api/console/session")).statusCode,
+    401,
+  );
+});

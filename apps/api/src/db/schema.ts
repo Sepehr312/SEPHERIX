@@ -171,3 +171,14 @@ export const tenantBootstraps = schema.table(
     index().on(table.tenantId, table.projectId),
   ],
 );
+
+export const consoleLoginChallenges = schema.table(
+  "console_login_challenges",
+  {
+    stateDigest: text("state_digest").primaryKey(),
+    browserDigest: text("browser_digest").notNull(),
+    verifier: text().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [index().on(table.expiresAt)],
+);
