@@ -596,6 +596,52 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
     await assert.rejects(read(a.projectId), denied);
   });
 
+  await t.test(
+    "staff grant must match the membership tenant and account",
+    async () => {
+      const invitation = await tenancy.manageStaff(
+        ownerSession,
+        a.tenantId,
+        {
+          operation: "invite",
+          subjectId: retryUser,
+          inviteDigest: randomBytes(32).toString("hex"),
+        },
+        randomUUID(),
+      );
+      assert.ok(invitation);
+      await assert.rejects(
+        migration.query(
+          `INSERT INTO sepherix.tenant_memberships
+           (tenant_id, user_id, role, staff_grant_id)
+         VALUES ($1, $2, 'staff', $3)`,
+          [b.tenantId, retryUser, invitation],
+        ),
+        {
+          code: "23503",
+          constraint: "tenant_memberships_staff_grant_scope_fk",
+        },
+      );
+      await assert.rejects(
+        migration.query(
+          `UPDATE sepherix.tenant_memberships SET staff_grant_id = $3
+         WHERE tenant_id = $1 AND user_id = $2`,
+          [a.tenantId, staff, invitation],
+        ),
+        {
+          code: "23503",
+          constraint: "tenant_memberships_staff_grant_scope_fk",
+        },
+      );
+      const { rows } = await migration.query(
+        `SELECT staff_grant_id FROM sepherix.tenant_memberships
+       WHERE tenant_id = $1 AND user_id = $2`,
+        [a.tenantId, staff],
+      );
+      assert.deepEqual(rows, [{ staff_grant_id: null }]);
+    },
+  );
+
   await t.test("invitation rollback, cancellation race and audit", async () => {
     const recipient = randomUUID();
     const recipientSession = randomBytes(32).toString("hex");

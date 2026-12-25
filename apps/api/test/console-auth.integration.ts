@@ -342,8 +342,8 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     const headers = { origin, cookie: first, "x-csrf-token": actor.csrfToken };
     const payload = {
       requestId: randomUUID(),
-      tenantName: "ÙØ±ÙˆØ´Ú¯Ø§Ù‡ Ø¢Ø²Ù…Ø§ÛŒØ´ÛŒ",
-      projectName: "Ù¾Ø±ÙˆÚ˜Ù‡ Ø¢Ø²Ù…Ø§ÛŒØ´ÛŒ",
+      tenantName: "فروشگاه آزمایشی",
+      projectName: "پروژه آزمایشی",
     };
     const submit = (headers: Record<string, string>, body = payload) =>
       app.inject({

@@ -83,14 +83,21 @@ export const memberships = schema
         .notNull()
         .references(() => users.id),
       role: membershipRole().notNull(),
-      staffGrantId: uuid("staff_grant_id").references(
-        () => staffInvitations.id,
-      ),
+      staffGrantId: uuid("staff_grant_id"),
       status: accountStatus().notNull().default("active"),
       createdAt: createdAt(),
     },
     (table) => [
       primaryKey({ columns: [table.tenantId, table.userId] }),
+      foreignKey({
+        name: "tenant_memberships_staff_grant_scope_fk",
+        columns: [table.tenantId, table.userId, table.staffGrantId],
+        foreignColumns: [
+          staffInvitations.tenantId,
+          staffInvitations.targetUserId,
+          staffInvitations.id,
+        ],
+      }),
       index().on(table.userId),
       uniqueIndex("one_active_owner")
         .on(table.tenantId)
@@ -287,6 +294,11 @@ export const staffInvitations = schema
       revokedAt: timestamp("revoked_at", { withTimezone: true }),
     },
     (table) => [
+      unique("staff_invitations_grant_scope_unique").on(
+        table.tenantId,
+        table.targetUserId,
+        table.id,
+      ),
       index().on(table.tenantId, table.targetUserId),
       check("staff_invitation_digest", sql`${table.digest} ~ '^[0-9a-f]{64}$'`),
       check(
