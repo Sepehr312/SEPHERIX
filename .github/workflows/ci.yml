@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: sepherix_test_ci
+          POSTGRES_PASSWORD: ci-only-admin
+        ports:
+          - "55432:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sepherix_test_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_DB: sepherix_test_ci
+      POSTGRES_PORT: "55432"
+      POSTGRES_RUNTIME_PASSWORD: ci-only-runtime
+      MIGRATION_DATABASE_URL: postgresql://sepherix_migrator:ci-only-migrator@127.0.0.1:55432/sepherix_test_ci
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+      - run: npx --yes pnpm@10.32.1 install --frozen-lockfile
+      - run: npx --yes pnpm@10.32.1 lint
+      - run: npx --yes pnpm@10.32.1 typecheck
+      - run: npx --yes pnpm@10.32.1 build
+      - run: npx --yes pnpm@10.32.1 test
+      - name: Provision isolated PostgreSQL roles
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -d "$POSTGRES_DB" < infra/database-roles.sql
+          docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d "$POSTGRES_DB" <<'SQL'
+          ALTER ROLE sepherix_migrator PASSWORD 'ci-only-migrator';
+          ALTER ROLE sepherix_runtime PASSWORD 'ci-only-runtime';
+          SQL
+      - run: npx --yes pnpm@10.32.1 --filter @sepherix/api exec drizzle-kit migrate
+      - run: npx --yes pnpm@10.32.1 --filter @sepherix/api test:integration
+      - run: npx --yes pnpm@10.32.1 --filter @sepherix/api test:tenancy
+      - run: npx --yes pnpm@10.32.1 --filter @sepherix/api test:auth

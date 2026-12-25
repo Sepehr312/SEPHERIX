@@ -123,3 +123,22 @@
 - بررسی اولیهٔ محتوای تاریخچه و metadata قابل انتشار برای الگوهای عمومی credential، فایل‌های env و کلید، و نشانی شخصی قبلی تطبیق نداشت. `git fsck --full --no-dangling` موفق بود (۰). Push عادی و اتمیک main و phase/01-c-2 موفق شد (۰). GitHub پیش‌فرض main با SHA کوتاه 31b343d را برگرداند و [PR شمارهٔ ۱](https://github.com/Sepehr312/SEPHERIX/pull/1) از شاخهٔ فاز به main باز شد.
 - **DOUBLE CHECK — PASS برای همگام‌سازی.** مقایسهٔ مستقل هر چهار جفت snapshot قبل و بعد با `git diff --exit-code` بدون اختلاف بود (۰). API عمومی GitHub وضعیت open، شاخه‌های درست، SHA پایه و head و انتساب author/committer سه Commit اصلاح‌شده به حساب مالک را تأیید کرد. گزارش پیشرفت با یک Commit مستنداتی روی شاخهٔ همان PR ثبت می‌شود. هیچ Force Push یا ادغامی انجام نشد.
 - **Phase 01.C.2 همچنان PARTIAL است.** ورود واقعی Telegram و مرورگر داخلی آن آزموده نشده‌اند. نسخهٔ قابل بازبینی روی GitHub است و گام بعد، بازبینی مالک است. فاز بعدی آغاز نشده است.
+
+## ۲۰۲۶-۱۲-۲۵ | Phase 01.C.2 — اصلاح‌های بازبینی PR شمارهٔ ۱
+
+- Preflight شاخهٔ `phase/01-c-2` با درخت کاری تمیز و HEAD برابر `800ac6b`. ref شاخه روی origin با HEAD یکسان بود و API عمومی GitHub باز بودن PR به `main` را تأیید کرد.
+- در `console-page.ts` نتیجهٔ ثبت از سرور بازیابی می‌شود و درخواست ناتمام در همان تب و با کلید حساب نگهداری می‌شود. در `console-routes.ts` و `db/tenancy.ts` مسیر خواندن بر اساس نشست احرازشده اضافه شد. migration 0004 و journal، lookup را به حساب فعال، مالکیت فعال و tenant فعال محدود می‌کنند. قرارداد POST و درخواست‌های تکراری همان حساب حفظ شد.
+- در `console-auth.integration.ts` بازیابی با Refresh و ورود مجدد، قطع پیش و پس از ثبت، باز کردن صفحهٔ قدیمی و پاسخ ۴۰۹، شمارش پروژه، نشست لغوشده و جداسازی حساب‌ها با اسکریپت واقعی کنسول روی HTTP محلی و PostgreSQL بررسی شدند. DOM شبیه‌سازی شد و ورودی و هویت OIDC مصنوعی بود.
+- `.github/workflows/ci.yml` با Node 24، PostgreSQL 17 موقت و نقش‌های مجزای migrator/runtime اضافه شد. دستور اجرای Windows و bash، سناریوهای مرورگر و WebView و پیش‌نیازهای BotFather و HTTPS در [راهنمای 01.C.2](phase-01c2-authentication-hardening.md) ثبت شده‌اند.
+
+### اعتبارسنجی اولیه
+
+- روی Windows با Node 26.14.0، pnpm 10.32.1 و PostgreSQL 17.7، provision نقش‌ها، `drizzle-kit migrate`، `lint`، `typecheck`، `build`، `test` (۲)، `test:integration` (۱) و `test:tenancy` (۵) موفق بودند (۰). build هشدار DEP0205 قبلی را داشت.
+- اجرای اول `test:auth` نشان داد درخواست‌های ورود اضافهٔ آزمون بازیابی، در ادامهٔ همان suite سقف نرخ IP آزمون لغو ورود را پر می‌کنند (۱). IP آزمایشی سناریوی بازیابی مستقل شد و اجرای مجدد `test:auth` با ۹ آزمون/زیرآزمون و بدون skip موفق بود (۰).
+
+### DOUBLE CHECK — PARTIAL
+
+- بازبینی مستقل مسیر احراز و scope تراکنش، grant تابع فقط به runtime، کنترل عضویت و وضعیت tenant، حفظ POST و بررسی اختلاف شاخه انجام شد. AGENTS.md، تصمیم‌نامه، معماری، ADRها و migrationهای 0000 تا 0003 با HEAD آغاز کار تطبیق داشتند. کاربرد context مربوط به container در CI با مستند GitHub بررسی شد و پورت سرویس در runner به 55432 نگاشت شد. `actionlint 1.7.12` برای workflow موفق بود (۰).
+- بار دوم روی Node 26، اجرای مجدد `drizzle-kit migrate/check`، `lint`، `typecheck`، `build`، `test` (۲)، `test:integration` (۱)، `test:tenancy` (۵) و `test:auth` (۹) همگی موفق بودند (۰، بدون skip). تلاش نصب موقت Node 24 با npm در Windows با EPERM پایان یافت (۱). نتیجهٔ runner GitHub جداگانه از اجرای محلی احراز می‌شود.
+- اسکن الگوهای رایج credential در تاریخچهٔ قابل انتشار و مسیرهای فایل حساس، metadata و `git fsck --full --no-dangling` بررسی شدند. credentialهای PostgreSQL در workflow فقط دادهٔ ثابت مصنوعی برای runner موقت هستند. وضعیت فاز **PARTIAL** است. ورود و WebView واقعی Telegram به کلاینت آزمایشی مجاز، HTTPS معتبر و callback ثبت‌شده نیاز دارند. rate limiting مستقل هر پردازه همچنان مانع آمادگی Production است.
+- گام بعد پس از بررسی CI، اجرای پذیرش واقعی Telegram طبق راهنما و بازبینی سپهر است.

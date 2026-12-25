@@ -264,6 +264,17 @@ export async function registerConsole(
     },
   );
 
+  app.get(
+    "/api/console/bootstrap",
+    { exposeHeadRoute: false },
+    async (request, reply) => {
+      const actor = await principal(request, reply);
+      if (actor) {
+        return { project: await tenancy.readFirstOwnedProject(actor.userId) };
+      }
+    },
+  );
+
   app.post("/auth/logout", async (request, reply) => {
     const actor = await principal(request, reply, true);
     if (!actor) return;

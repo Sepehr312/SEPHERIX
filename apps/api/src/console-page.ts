@@ -30,6 +30,34 @@ const bootstrap = document.querySelector("#bootstrap");
 const logout = document.querySelector("#logout");
 let csrfToken;
 let pending;
+let pendingKey;
+
+function storePending(value) {
+  pending = value;
+  try {
+    if (value) sessionStorage.setItem(pendingKey, JSON.stringify(value));
+    else sessionStorage.removeItem(pendingKey);
+  } catch {
+    // Committed projects can still be recovered without browser storage.
+  }
+}
+
+async function restoreProject() {
+  const response = await fetch("/api/console/bootstrap");
+  if (response.status === 401) {
+    bootstrap.hidden = true;
+    location.reload();
+    return true;
+  }
+  if (!response.ok) throw new Error();
+  const { project } = await response.json();
+  if (!project) return false;
+  storePending(null);
+  bootstrap.reset();
+  bootstrap.hidden = true;
+  status.textContent = "پروژهٔ اولیه: " + project.name;
+  return true;
+}
 
 async function showSession() {
   const response = await fetch("/api/console/session");
@@ -47,10 +75,24 @@ async function showSession() {
     return;
   }
   if (!response.ok) throw new Error();
-  ({ csrfToken } = await response.json());
-  status.textContent = "نشست فعال است.";
-  bootstrap.hidden = false;
+  const session = await response.json();
+  csrfToken = session.csrfToken;
+  pendingKey = "sepherix.console.bootstrap." + session.userId;
   logout.hidden = false;
+  if (await restoreProject()) return;
+  try {
+    pending = JSON.parse(sessionStorage.getItem(pendingKey));
+  } catch {
+    pending = null;
+  }
+  if (pending) {
+    bootstrap.elements.namedItem("tenantName").value = pending.tenantName;
+    bootstrap.elements.namedItem("projectName").value = pending.projectName;
+  }
+  status.textContent = pending
+    ? "نتیجهٔ ثبت قبلی مشخص نیست. می‌توانید دوباره تلاش کنید."
+    : "نشست فعال است.";
+  bootstrap.hidden = false;
 }
 
 bootstrap.addEventListener("submit", async (event) => {
@@ -62,7 +104,7 @@ bootstrap.addEventListener("submit", async (event) => {
     const tenantName = values.get("tenantName").trim();
     const projectName = values.get("projectName").trim();
     if (!pending || pending.tenantName !== tenantName || pending.projectName !== projectName) {
-      pending = { requestId: crypto.randomUUID(), tenantName, projectName };
+      storePending({ requestId: crypto.randomUUID(), tenantName, projectName });
     }
     const response = await fetch("/api/console/bootstrap", {
       method: "POST",
@@ -70,17 +112,13 @@ bootstrap.addEventListener("submit", async (event) => {
       body: JSON.stringify(pending),
     });
     if (response.status === 401) return location.reload();
+    if (response.status === 409 && (await restoreProject())) return;
     if (response.status === 409 || response.status === 403) {
       status.textContent = "ایجاد پروژهٔ اولیه برای این حساب امکان‌پذیر نیست.";
       return;
     }
     if (!response.ok) throw new Error();
-    const { tenantId, projectId } = await response.json();
-    const project = await fetch("/api/console/tenants/" + tenantId + "/projects/" + projectId);
-    if (!project.ok) throw new Error();
-    const { name } = await project.json();
-    status.textContent = "پروژهٔ پیش‌نویس ایجاد شد. " + name;
-    bootstrap.hidden = true;
+    if (!(await restoreProject())) throw new Error();
   } catch {
     status.textContent = "عملیات کامل نشد. دوباره تلاش کنید.";
   } finally {
