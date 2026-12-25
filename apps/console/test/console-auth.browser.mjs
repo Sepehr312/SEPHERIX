@@ -47,10 +47,19 @@ export async function runBrowserAuth({ origin, startApi, issue }) {
     const page = await context.newPage();
     page.setDefaultTimeout(7000);
     const responses = [];
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
     page.on("response", (response) => {
       const url = new URL(response.url());
-      if (url.pathname.startsWith("/auth"))
-        responses.push([url.pathname, response.status()]);
+      if (
+        url.pathname.startsWith("/auth") ||
+        url.pathname.startsWith("/api/console")
+      )
+        responses.push([
+          response.request().method(),
+          url.pathname,
+          response.status(),
+        ]);
     });
     await page.goto(origin + "/console?next=https%3A%2F%2Fexternal.invalid");
     const login = page.getByRole("button", { name: "ورود با تلگرام" });
@@ -100,7 +109,18 @@ export async function runBrowserAuth({ origin, startApi, issue }) {
     await page.getByLabel("نام فروشگاه").fill("فروشگاه آزمایشی");
     await page.getByLabel("نام پروژه").fill("پروژهٔ بازیابی مرورگر");
     await page.getByRole("button", { name: "ساخت اولین پروژه" }).click();
-    await page.getByRole("alert").waitFor();
+    try {
+      await page.getByRole("alert").waitFor();
+    } catch (error) {
+      throw new Error(
+        JSON.stringify({
+          path: new URL(page.url()).pathname,
+          responses,
+          errors,
+        }),
+        { cause: error },
+      );
+    }
     await page.getByRole("button", { name: "تلاش مجدد" }).click();
     await page
       .getByRole("heading", { name: "پروژهٔ بازیابی مرورگر" })
