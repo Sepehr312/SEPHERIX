@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import pg from "pg";
 import { readConfig } from "../src/config.ts";
+import { createPlatformAuthorization } from "../src/db/platform-authorization.ts";
 import { createTenancy } from "../src/db/tenancy.ts";
 
 function causedByPostgres(code: string) {
@@ -30,8 +32,19 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
   const migration = new pg.Pool({ connectionString: migrationUrl });
   const runtime = new pg.Pool({ ...config, max: 1 });
   const concurrent = new pg.Pool({ ...config, max: 2 });
+  const platform = new pg.Pool({
+    ...config,
+    user: "sepherix_platform",
+    password: process.env.POSTGRES_PLATFORM_PASSWORD ?? "",
+    max: 1,
+  });
   t.after(() =>
-    Promise.all([migration.end(), runtime.end(), concurrent.end()]),
+    Promise.all([
+      migration.end(),
+      runtime.end(),
+      concurrent.end(),
+      platform.end(),
+    ]),
   );
   const tenancy = createTenancy(runtime);
   const parallelTenancy = createTenancy(concurrent);
@@ -108,13 +121,16 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
       SELECT relname, relrowsecurity, relforcerowsecurity, pg_get_userbyid(relowner) AS owner
       FROM pg_class WHERE relnamespace = 'sepherix'::regnamespace AND relkind = 'r'
       ORDER BY relname`);
-      assert.equal(tables.rowCount, 9);
+      assert.equal(tables.rowCount, 12);
       for (const row of tables.rows) {
         const protectedTable = [
           "users",
           "tenants",
           "projects",
           "tenant_memberships",
+          "platform_role_grants",
+          "project_staff_assignments",
+          "rbac_audit_events",
         ].includes(row.relname);
         assert.equal(row.owner, "sepherix_migrator");
         assert.equal(row.relrowsecurity, protectedTable);
@@ -126,8 +142,12 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
       assert.deepEqual(
         policies.rows.map((row) => row.policyname),
         [
+          "assignment_migration",
+          "audit_insert",
+          "audit_read",
           "membership_migration",
           "membership_self",
+          "platform_grant_migration",
           "project_migration",
           "project_scope",
           "tenant_migration",
@@ -159,6 +179,12 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
         "UPDATE sepherix.projects SET tenant_id = NULL",
         "DELETE FROM sepherix.tenant_memberships",
         "SET ROLE sepherix_migrator",
+        "SET ROLE sepherix_platform",
+        "SELECT * FROM sepherix.project_staff_assignments",
+        "SELECT * FROM sepherix.platform_role_grants",
+        "DELETE FROM sepherix.rbac_audit_events",
+        "SELECT * FROM sepherix.rbac_audit_events",
+        "SELECT sepherix.has_platform_admin_grant()",
       ]) {
         await assert.rejects(runtime.query(query), { code: "42501" });
       }
@@ -393,4 +419,237 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
       1,
     );
   });
+
+  const owner = { kind: "console", userId: alice } as const;
+  const employee = { kind: "console", userId: staff } as const;
+  const platformActor = { kind: "platform", userId: staff } as const;
+
+  await t.test("staff scope, stale assignments and atomic audit", async () => {
+    const read = (projectId: string) =>
+      tenancy.readProject(employee, a.tenantId, projectId);
+    const denied = { message: "not_found" };
+    const correlation = randomUUID();
+    const scope = { tenantId: a.tenantId, projectId: a.projectId };
+    assert.equal(
+      await tenancy.changeStaffAssignment(
+        employee,
+        scope,
+        staff,
+        true,
+        correlation,
+      ),
+      false,
+    );
+    assert.equal(
+      await tenancy.changeStaffAssignment(owner, b, staff, true, correlation),
+      false,
+    );
+    assert.equal(
+      await tenancy.changeStaffAssignment(
+        owner,
+        { ...scope, projectId: b.projectId },
+        staff,
+        true,
+        correlation,
+      ),
+      false,
+    );
+    await assert.rejects(read(a.projectId), denied);
+
+    await Promise.all([
+      tenancy.changeStaffAssignment(owner, scope, staff, true, correlation),
+      parallelTenancy.changeStaffAssignment(
+        owner,
+        scope,
+        staff,
+        true,
+        correlation,
+      ),
+    ]).then((results) => assert.deepEqual(results, [true, true]));
+    assert.equal((await read(a.projectId)).id, a.projectId);
+    await assert.rejects(read(extra), denied);
+    await assert.rejects(read(b.projectId), denied);
+    await assert.rejects(
+      tenancy.readOwnedProject(staff, a.tenantId, a.projectId),
+      { message: "forbidden" },
+    );
+    const scoped = await runtime.connect();
+    try {
+      await scoped.query("BEGIN");
+      await scoped.query(
+        "SELECT set_config('sepherix.user_id', $1, true), set_config('sepherix.role', 'owner', true)",
+        [staff],
+      );
+      assert.equal(
+        (await scoped.query("SELECT FROM sepherix.projects")).rowCount,
+        0,
+      );
+      await scoped.query(
+        "SELECT set_config('sepherix.tenant_id', $1, true), set_config('sepherix.project_id', $2, true)",
+        [a.tenantId, a.projectId],
+      );
+      assert.deepEqual(
+        (await scoped.query("SELECT id FROM sepherix.projects")).rows,
+        [{ id: a.projectId }],
+      );
+    } finally {
+      await scoped.query("ROLLBACK");
+      scoped.release();
+    }
+    assert.equal(
+      (await runtime.query("SELECT FROM sepherix.projects")).rowCount,
+      0,
+    );
+
+    const revoker = await migration.connect();
+    try {
+      await revoker.query("BEGIN");
+      const disable = () =>
+        revoker.query(
+          "UPDATE sepherix.tenant_memberships SET status = 'disabled' WHERE tenant_id = $1 AND user_id = $2",
+          [a.tenantId, staff],
+        );
+      await assert.rejects(disable(), { code: "23502" });
+      await revoker.query("ROLLBACK");
+      assert.equal((await read(a.projectId)).id, a.projectId);
+
+      await revoker.query("BEGIN");
+      await revoker.query(
+        "SELECT set_config('sepherix.audit_actor_id', $1, true), set_config('sepherix.audit_correlation_id', $2, true)",
+        [alice, correlation],
+      );
+      await disable();
+      assert.equal((await read(a.projectId)).id, a.projectId);
+      const concurrentAssign = parallelTenancy.changeStaffAssignment(
+        owner,
+        scope,
+        staff,
+        true,
+        correlation,
+      );
+      const blocked = (async () => {
+        for (let attempt = 0; attempt < 30; attempt++) {
+          const { rows } = await revoker.query<{ waiting: boolean }>(`
+            SELECT EXISTS (
+              SELECT FROM pg_stat_activity
+              WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))
+            ) AS waiting
+          `);
+          if (rows[0]?.waiting) return true;
+          await delay(10);
+        }
+        return false;
+      })();
+      const waited = await blocked;
+      await revoker.query("COMMIT");
+      assert.equal(await concurrentAssign, false);
+      assert.equal(waited, true, "assignment waited for the membership update");
+    } finally {
+      await revoker.query("ROLLBACK");
+      revoker.release();
+    }
+    await assert.rejects(read(a.projectId), denied);
+    await migration.query(
+      "UPDATE sepherix.tenant_memberships SET status = 'active' WHERE tenant_id = $1 AND user_id = $2",
+      [a.tenantId, staff],
+    );
+    await assert.rejects(read(a.projectId), denied);
+    const events = await migration.query(
+      "SELECT action FROM sepherix.rbac_audit_events WHERE correlation_id = $1 ORDER BY action",
+      [correlation],
+    );
+    assert.deepEqual(events.rows, [
+      { action: "staff_assigned" },
+      { action: "staff_revoked" },
+    ]);
+    assert.equal(
+      await tenancy.changeStaffAssignment(
+        owner,
+        scope,
+        staff,
+        true,
+        randomUUID(),
+      ),
+      true,
+    );
+    assert.equal((await read(a.projectId)).id, a.projectId);
+    assert.equal(
+      await tenancy.changeStaffAssignment(
+        owner,
+        scope,
+        staff,
+        false,
+        randomUUID(),
+      ),
+      true,
+    );
+    await assert.rejects(read(a.projectId), denied);
+  });
+
+  await t.test(
+    "platform grants stay separate from Console data and are revocable",
+    async () => {
+      const authorize = createPlatformAuthorization(platform);
+      const permission = "platform:status-read";
+      assert.equal(await authorize(platformActor, permission), false);
+      const operator = await migration.connect();
+      const reference = randomUUID();
+      try {
+        await operator.query("BEGIN");
+        await operator.query(
+          "SELECT set_config('sepherix.audit_actor_id', $1, true), set_config('sepherix.audit_correlation_id', $2, true)",
+          [alice, reference],
+        );
+        await operator.query(
+          "INSERT INTO sepherix.platform_role_grants (user_id, role, reference) VALUES ($1, 'platform_admin', $2)",
+          [staff, reference],
+        );
+        await operator.query("COMMIT");
+        assert.equal(await authorize(platformActor, permission), true);
+        assert.equal(await authorize(platformActor, "project:read"), false);
+        await assert.rejects(
+          tenancy.readProject(employee, a.tenantId, a.projectId),
+          { message: "not_found" },
+        );
+        for (const query of [
+          "SELECT * FROM sepherix.projects",
+          "SELECT * FROM sepherix.platform_role_grants",
+          "SELECT * FROM sepherix.rbac_audit_events",
+          "SET ROLE sepherix_runtime",
+        ]) {
+          await assert.rejects(platform.query(query), { code: "42501" });
+        }
+        assert.deepEqual(
+          (
+            await platform.query(
+              "SELECT sepherix.has_platform_admin_grant() AS active",
+            )
+          ).rows,
+          [{ active: false }],
+        );
+        await operator.query("BEGIN");
+        await operator.query(
+          "SELECT set_config('sepherix.audit_actor_id', $1, true), set_config('sepherix.audit_correlation_id', $2, true)",
+          [alice, reference],
+        );
+        await operator.query(
+          "UPDATE sepherix.platform_role_grants SET status = 'disabled' WHERE user_id = $1",
+          [staff],
+        );
+        await operator.query("COMMIT");
+        assert.equal(await authorize(platformActor, permission), false);
+        const events = await migration.query(
+          "SELECT action FROM sepherix.rbac_audit_events WHERE correlation_id = $1 ORDER BY action",
+          [reference],
+        );
+        assert.deepEqual(events.rows, [
+          { action: "platform_granted" },
+          { action: "platform_revoked" },
+        ]);
+      } finally {
+        await operator.query("ROLLBACK");
+        operator.release();
+      }
+    },
+  );
 });

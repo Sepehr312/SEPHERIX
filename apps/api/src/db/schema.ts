@@ -202,3 +202,63 @@ export const consoleSecurityEvents = schema.table(
     index().on(table.createdAt),
   ],
 );
+
+export const projectStaffAssignments = schema
+  .table(
+    "project_staff_assignments",
+    {
+      tenantId: uuid("tenant_id").notNull(),
+      projectId: uuid("project_id").notNull(),
+      userId: uuid("user_id").notNull(),
+      createdAt: createdAt(),
+    },
+    (table) => [
+      primaryKey({ columns: [table.tenantId, table.projectId, table.userId] }),
+      foreignKey({
+        columns: [table.tenantId, table.projectId],
+        foreignColumns: [projects.tenantId, projects.id],
+      }),
+      foreignKey({
+        columns: [table.tenantId, table.userId],
+        foreignColumns: [memberships.tenantId, memberships.userId],
+      }).onDelete("cascade"),
+      index().on(table.tenantId, table.userId),
+    ],
+  )
+  .enableRLS();
+
+export const platformRoleGrants = schema
+  .table(
+    "platform_role_grants",
+    {
+      userId: uuid("user_id")
+        .notNull()
+        .references(() => users.id),
+      role: text().notNull(),
+      status: accountStatus().notNull().default("active"),
+      reference: uuid().notNull(),
+      createdAt: createdAt(),
+    },
+    (table) => [
+      primaryKey({ columns: [table.userId, table.role] }),
+      check("platform_role_known", sql`${table.role} = 'platform_admin'`),
+    ],
+  )
+  .enableRLS();
+
+export const rbacAuditEvents = schema
+  .table(
+    "rbac_audit_events",
+    {
+      id: uuid().primaryKey().defaultRandom(),
+      actorId: uuid("actor_id").notNull(),
+      targetUserId: uuid("target_user_id").notNull(),
+      tenantId: uuid("tenant_id"),
+      projectId: uuid("project_id"),
+      action: text().notNull(),
+      correlationId: uuid("correlation_id").notNull(),
+      createdAt: createdAt(),
+    },
+    (table) => [index().on(table.tenantId, table.createdAt)],
+  )
+  .enableRLS();

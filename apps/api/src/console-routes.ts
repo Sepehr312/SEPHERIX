@@ -347,8 +347,8 @@ export async function registerConsole(
       if (!actor) return;
       try {
         const { tenantId, projectId } = request.params;
-        return await tenancy.readOwnedProject(
-          actor.userId,
+        return await tenancy.readProject(
+          { kind: "console", userId: actor.userId },
           tenantId,
           projectId,
         );

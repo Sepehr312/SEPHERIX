@@ -406,6 +406,53 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       [ids.tenantId],
     );
     assert.equal(ownerCount.rowCount, 1);
+    const staffLogin = await begin(randomUUID(), {}, false, "192.0.2.41");
+    const staffCookie = browserCookie(await finish(staffLogin), "session");
+    const staff = await session(staffCookie);
+    await admin.query(
+      "INSERT INTO sepherix.tenant_memberships (tenant_id, user_id, role) VALUES ($1, $2, 'staff')",
+      [ids.tenantId, staff.userId],
+    );
+    const staffRead = () =>
+      app.inject({
+        url: projectUrl,
+        headers: {
+          cookie: staffCookie,
+          "x-role": "owner",
+          "x-user-id": actor.userId,
+        },
+      });
+    assert.equal((await staffRead()).statusCode, 404);
+    const tenancy = createTenancy(pool);
+    const owner = { kind: "console", userId: actor.userId } as const;
+    assert.equal(
+      await tenancy.changeStaffAssignment(
+        owner,
+        ids,
+        staff.userId,
+        true,
+        randomUUID(),
+      ),
+      true,
+    );
+    const assigned = await staffRead();
+    assert.equal(assigned.statusCode, 200);
+    assert.deepEqual(assigned.json(), {
+      id: ids.projectId,
+      name: payload.projectName,
+      tenantId: ids.tenantId,
+    });
+    assert.equal(
+      await tenancy.changeStaffAssignment(
+        owner,
+        ids,
+        staff.userId,
+        false,
+        randomUUID(),
+      ),
+      true,
+    );
+    assert.equal((await staffRead()).statusCode, 404);
     assert.equal(
       (
         await app.inject({

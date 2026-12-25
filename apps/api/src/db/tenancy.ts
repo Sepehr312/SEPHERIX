@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
+import { permits, type ConsolePrincipal, type Permission } from "../rbac.ts";
 import { memberships, projects } from "./schema.ts";
 
 type Database = NodePgDatabase;
@@ -11,35 +12,98 @@ export class TenantAccessError extends Error {
   }
 }
 
+export async function withAuthorizationTransaction<T>(
+  pool: Pool,
+  operation: (tx: Database) => Promise<T>,
+) {
+  const client = await pool.connect();
+  let discard = false;
+  try {
+    await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+    const tx = drizzle(client);
+    const result = await operation(tx);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      discard = true;
+    }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
+}
+
 // userId is supplied by the backend's authenticated Console principal.
 export function createTenancy(pool: Pool) {
-  async function withUser<T>(
+  function withUser<T>(
     userId: string,
     operation: (tx: Database) => Promise<T>,
   ) {
-    const client = await pool.connect();
-    let discard = false;
-    try {
-      await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
-      const tx = drizzle(client);
+    return withAuthorizationTransaction(pool, async (tx) => {
       await tx.execute(sql`
         SELECT set_config('sepherix.user_id', ${userId}::uuid::text, true),
                set_config('sepherix.tenant_id', '', true),
-               set_config('sepherix.project_id', '', true)
+               set_config('sepherix.project_id', '', true),
+               set_config('sepherix.audit_actor_id', '', true),
+               set_config('sepherix.audit_correlation_id', '', true)
       `);
-      const result = await operation(tx);
-      await client.query("COMMIT");
-      return result;
-    } catch (error) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        discard = true;
-      }
-      throw error;
-    } finally {
-      client.release(discard);
-    }
+      return operation(tx);
+    });
+  }
+
+  function readProjectWithPermission(
+    actor: ConsolePrincipal,
+    tenantId: string,
+    projectId: string,
+    permission: Permission,
+  ) {
+    return withUser(actor.userId, async (tx) => {
+      await tx.execute(sql`
+        SELECT set_config('sepherix.tenant_id', ${tenantId}::uuid::text, true),
+               set_config('sepherix.project_id', ${projectId}::uuid::text, true)
+      `);
+      // The membership and the RLS-protected project use the same snapshot.
+      const [access] = await tx
+        .select({
+          role: memberships.role,
+          project: {
+            id: projects.id,
+            tenantId: projects.tenantId,
+            name: projects.name,
+            status: projects.status,
+            createdAt: projects.createdAt,
+          },
+        })
+        .from(memberships)
+        .leftJoin(
+          projects,
+          and(
+            eq(projects.tenantId, memberships.tenantId),
+            eq(projects.id, projectId),
+          ),
+        )
+        .where(
+          and(
+            eq(memberships.userId, actor.userId),
+            eq(memberships.tenantId, tenantId),
+            eq(memberships.status, "active"),
+          ),
+        );
+      if (!access) throw new TenantAccessError("not_found");
+      if (
+        !permits(actor, access.role, permission, {
+          kind: "project",
+          tenantId,
+          projectId,
+        })
+      )
+        throw new TenantAccessError("forbidden");
+      if (!access.project) throw new TenantAccessError("not_found");
+      return { role: access.role, project: access.project };
+    });
   }
 
   return {
@@ -81,34 +145,54 @@ export function createTenancy(pool: Pool) {
       });
     },
 
-    readOwnedProject(userId: string, tenantId: string, projectId: string) {
-      return withUser(userId, async (tx) => {
-        const [membership] = await tx
-          .select({ role: memberships.role })
-          .from(memberships)
-          .where(
-            and(
-              eq(memberships.userId, userId),
-              eq(memberships.tenantId, tenantId),
-              eq(memberships.status, "active"),
-            ),
-          );
-        if (!membership) throw new TenantAccessError("not_found");
-        if (membership.role !== "owner")
-          throw new TenantAccessError("forbidden");
+    async readOwnedProject(
+      userId: string,
+      tenantId: string,
+      projectId: string,
+    ) {
+      const access = await readProjectWithPermission(
+        { kind: "console", userId },
+        tenantId,
+        projectId,
+        "project:owner-read",
+      );
+      return access.project;
+    },
 
-        await tx.execute(sql`
-          SELECT set_config('sepherix.tenant_id', ${tenantId}::uuid::text, true),
-                 set_config('sepherix.project_id', ${projectId}::uuid::text, true)
+    async readProject(
+      actor: ConsolePrincipal,
+      tenantId: string,
+      projectId: string,
+    ) {
+      const { role, project } = await readProjectWithPermission(
+        actor,
+        tenantId,
+        projectId,
+        "project:read",
+      );
+      if (role === "owner") return project;
+      return { id: project.id, tenantId: project.tenantId, name: project.name };
+    },
+
+    changeStaffAssignment(
+      actor: ConsolePrincipal,
+      scope: {
+        tenantId: string;
+        projectId: string;
+      },
+      staffId: string,
+      assign: boolean,
+      correlationId: string,
+    ) {
+      if (actor.kind !== "console") throw new TenantAccessError("forbidden");
+      return withUser(actor.userId, async (tx) => {
+        const { rows } = await tx.execute<{ changed: boolean }>(sql`
+          SELECT sepherix.change_staff_assignment(
+            ${scope.tenantId}::uuid, ${scope.projectId}::uuid, ${staffId}::uuid,
+            ${assign}, ${correlationId}::uuid
+          ) AS changed
         `);
-        const [project] = await tx
-          .select()
-          .from(projects)
-          .where(
-            and(eq(projects.tenantId, tenantId), eq(projects.id, projectId)),
-          );
-        if (!project) throw new TenantAccessError("not_found");
-        return project;
+        return rows[0]?.changed === true;
       });
     },
   };
