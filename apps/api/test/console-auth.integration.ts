@@ -7,6 +7,8 @@ import {
   sign,
 } from "node:crypto";
 import test from "node:test";
+import { Writable } from "node:stream";
+import { runInNewContext } from "node:vm";
 import { customFetch } from "openid-client";
 import pg from "pg";
 import { buildApp } from "../src/app.ts";
@@ -35,7 +37,14 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
   assert.equal(migrationTarget.username, "sepherix_migrator");
   const pool = new pg.Pool(postgres);
   const admin = new pg.Pool({ connectionString: migrationUrl });
-  const app = buildApp(async () => {});
+  const records: string[] = [];
+  const stream = new Writable({
+    write(chunk: Buffer, _encoding, done) {
+      records.push(chunk.toString("utf8"));
+      done();
+    },
+  });
+  const app = buildApp(async () => {}, { stream });
   t.after(async () => {
     await app.close();
     await Promise.all([pool.end(), admin.end()]);
@@ -148,10 +157,12 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     subject: string,
     claimOverrides = {},
     badSignature = false,
+    remoteAddress?: string,
   ) {
     const response = await app.inject({
       method: "POST",
       url: "/auth/telegram/start",
+      remoteAddress,
       headers: { origin, "content-type": "text/plain" },
       payload: "",
     });
@@ -173,13 +184,20 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     codes.set(code, { subject, challenge, claimOverrides, badSignature });
     const callback =
       "/auth/telegram/callback?" + new URLSearchParams({ state, code });
-    return { callback, browser: browserCookie(response, "login"), state, code };
+    return {
+      callback,
+      browser: browserCookie(response, "login"),
+      state,
+      code,
+      remoteAddress,
+    };
   }
 
   type Flow = Awaited<ReturnType<typeof begin>>;
   function finish(flow: Flow, previous?: string) {
     return app.inject({
       url: flow.callback,
+      remoteAddress: flow.remoteAddress,
       headers: {
         cookie: previous ? flow.browser + "; " + previous : flow.browser,
       },
@@ -425,6 +443,194 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
   });
 
   await t.test(
+    "first project survives refresh, re-login and lost requests",
+    async () => {
+      const url = "/api/console/bootstrap";
+      const subject = randomUUID();
+      const loginFlow = (subject: string) =>
+        begin(subject, {}, false, "192.0.2.10");
+      const original = browserCookie(
+        await finish(await loginFlow(subject)),
+        "session",
+      );
+      const other = browserCookie(
+        await finish(await loginFlow(randomUUID())),
+        "session",
+      );
+      const actor = await session(original);
+      const address = await app.listen({ host: "127.0.0.1", port: 0 });
+      const script = await fetch(address + "/console.js");
+      assert.equal(script.status, 200);
+      const source = await script.text();
+      const storage = new Map<string, string>();
+      const submitted: string[] = [];
+      const postStatuses: number[] = [];
+
+      async function openConsole(
+        cookie: string,
+        disconnect?: "before" | "after",
+      ) {
+        const status = { textContent: "" };
+        const login = { hidden: true };
+        const logout = { hidden: true, addEventListener() {} };
+        const fields = {
+          tenantName: { value: "" },
+          projectName: { value: "" },
+        };
+        let submit: (() => Promise<void>) | undefined;
+        const button = { disabled: false };
+        const form = {
+          hidden: true,
+          elements: { namedItem: (name: keyof typeof fields) => fields[name] },
+          reset() {
+            fields.tenantName.value = "";
+            fields.projectName.value = "";
+          },
+          querySelector: () => button,
+          addEventListener(
+            _event: string,
+            listener: (event: { preventDefault(): void }) => Promise<void>,
+          ) {
+            submit = () => listener({ preventDefault() {} });
+          },
+        };
+        const elements = {
+          "#status": status,
+          "#login": login,
+          "#logout": logout,
+          "#bootstrap": form,
+        };
+        await runInNewContext(source, {
+          document: {
+            querySelector: (id: keyof typeof elements) => elements[id],
+          },
+          crypto: { randomUUID },
+          sessionStorage: {
+            getItem: (key: string) => storage.get(key) ?? null,
+            setItem: (key: string, value: string) => storage.set(key, value),
+            removeItem: (key: string) => storage.delete(key),
+          },
+          FormData: class {
+            get(name: keyof typeof fields) {
+              return fields[name].value;
+            }
+          },
+          async fetch(
+            path: string,
+            options?: {
+              method: "POST";
+              headers: Record<string, string>;
+              body: string;
+            },
+          ) {
+            if (options) {
+              submitted.push(options.body);
+              if (disconnect === "before") throw new Error("request lost");
+            }
+            const response = await fetch(address + path, {
+              method: options?.method ?? "GET",
+              headers: { cookie, origin, ...options?.headers },
+              body: options?.body,
+            });
+            if (options) postStatuses.push(response.status);
+            if (options && disconnect === "after") {
+              await response.body?.cancel();
+              throw new Error("response lost");
+            }
+            return response;
+          },
+        });
+        assert.ok(submit);
+        return { form, fields, status, submit };
+      }
+
+      const read = (cookie: string) => app.inject({ url, headers: { cookie } });
+      assert.equal((await app.inject(url)).statusCode, 401);
+      assert.equal(
+        (
+          await app.inject({
+            url,
+            headers: { cookie: original, "sec-fetch-site": "cross-site" },
+          })
+        ).statusCode,
+        403,
+      );
+      const page = await openConsole(original, "before");
+      const stale = await openConsole(original);
+      assert.equal(page.form.hidden, false);
+      page.fields.tenantName.value = "Synthetic tenant";
+      page.fields.projectName.value = "Synthetic recovery project";
+      await page.submit();
+      assert.deepEqual((await read(original)).json(), { project: null });
+      assert.equal(storage.size, 1);
+      const switched = await openConsole(other);
+      assert.equal(switched.fields.projectName.value, "");
+      assert.equal(switched.form.hidden, false);
+
+      const retried = await openConsole(original, "after");
+      assert.equal(
+        retried.fields.projectName.value,
+        "Synthetic recovery project",
+      );
+      await retried.submit();
+      assert.equal(submitted.length, 2);
+      assert.equal(submitted[0], submitted[1]);
+      assert.deepEqual(postStatuses, [200]);
+      assert.equal(retried.form.hidden, false);
+      assert.equal(storage.size, 1);
+
+      const refreshed = await openConsole(original);
+      assert.equal(refreshed.form.hidden, true);
+      assert.match(refreshed.status.textContent, /Synthetic recovery project/);
+      assert.equal(storage.size, 0);
+      stale.fields.tenantName.value = "Another synthetic tenant";
+      stale.fields.projectName.value = "Another synthetic project";
+      await stale.submit();
+      assert.deepEqual(postStatuses, [200, 409]);
+      assert.equal(stale.form.hidden, true);
+      assert.match(stale.status.textContent, /Synthetic recovery project/);
+      assert.equal(storage.size, 0);
+      const { project } = (await read(original)).json<{
+        project: { tenantId: string; projectId: string; name: string };
+      }>();
+      assert.equal(project.name, "Synthetic recovery project");
+      assert.deepEqual((await read(other)).json(), { project: null });
+      const logout = await app.inject({
+        method: "POST",
+        url: "/auth/logout",
+        headers: { origin, cookie: original, "x-csrf-token": actor.csrfToken },
+      });
+      assert.equal(logout.statusCode, 204);
+      assert.equal((await read(original)).statusCode, 401);
+      const next = browserCookie(
+        await finish(await loginFlow(subject)),
+        "session",
+      );
+      assert.equal((await session(next)).userId, actor.userId);
+      assert.deepEqual((await read(next)).json(), { project });
+      assert.equal((await openConsole(next)).form.hidden, true);
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT FROM sepherix.projects WHERE tenant_id = $1",
+            [project.tenantId],
+          )
+        ).rowCount,
+        1,
+      );
+      assert.deepEqual(
+        (await pool.query("SELECT * FROM sepherix.first_owned_project()")).rows,
+        [],
+      );
+      await admin.query(
+        "UPDATE sepherix.tenant_memberships SET status = 'disabled' WHERE user_id = $1",
+        [actor.userId],
+      );
+      assert.deepEqual((await read(next)).json(), { project: null });
+    },
+  );
+
+  await t.test(
     "idle and absolute expiry, disabled accounts, and digest storage",
     async () => {
       for (const [created, seen, expiry] of [
@@ -503,6 +709,109 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       );
     },
   );
+  await t.test(
+    "cancellation consumes the correct browser challenge and security events omit secrets",
+    async () => {
+      const flow = await begin(randomUUID());
+      const other = await begin(randomUUID());
+      const before = exchanges;
+      const cancelUrl =
+        "/auth/telegram/callback?" +
+        new URLSearchParams({
+          state: flow.state,
+          error: "access_denied",
+          error_description: "fixture-private-description",
+        });
+      const cancel = (cookie: string) =>
+        app.inject({
+          url: cancelUrl,
+          headers: {
+            cookie,
+            "request-id": "fixture-untrusted-request-id",
+          },
+        });
+      assert.equal(
+        (await cancel(other.browser)).headers.location,
+        "/console?login=failed",
+      );
+      const cancelled = await cancel(flow.browser);
+      assert.equal(cancelled.headers.location, "/console?login=cancelled");
+      assert.doesNotMatch(
+        String(cancelled.headers["set-cookie"]),
+        /__Host-sepherix_console=/,
+      );
+      assert.equal(
+        (await finish(flow)).headers.location,
+        "/console?login=failed",
+      );
+      assert.equal(exchanges, before);
+
+      const login = await begin(randomUUID());
+      const sessionCookie = browserCookie(await finish(login), "session");
+      const actor = await session(sessionCookie);
+      const logout = await app.inject({
+        method: "POST",
+        url: "/auth/logout",
+        headers: {
+          origin,
+          cookie: sessionCookie,
+          "x-csrf-token": actor.csrfToken,
+        },
+      });
+      assert.equal(logout.statusCode, 204);
+      const events = await admin.query(
+        "SELECT event FROM sepherix.console_security_events WHERE user_id = $1 ORDER BY event",
+        [actor.userId],
+      );
+      assert.deepEqual(events.rows, [
+        { event: "session_issued" },
+        { event: "session_revoked" },
+      ]);
+      const deactivated = await admin.query(
+        `
+      SELECT e.event FROM sepherix.console_security_events e
+      JOIN sepherix.external_identities i ON i.user_id = e.user_id
+      WHERE i.subject = $1 AND e.event = 'account_disabled'
+    `,
+        [bob],
+      );
+      assert.equal(deactivated.rowCount, 1);
+      const logs = records.join("");
+      for (const event of [
+        "login_cancelled",
+        "login_challenge_rejected",
+        "login_token_rejected",
+        "login_succeeded",
+        "session_rejected",
+        "csrf_rejected",
+        "tenant_access_rejected",
+        "session_logout",
+      ]) {
+        assert.ok(
+          logs.includes('"event":"' + event + '"'),
+          "missing event " + event,
+        );
+      }
+      for (const secret of [
+        clientSecret,
+        login.state,
+        login.code,
+        login.browser.split("=")[1],
+        sessionCookie.split("=")[1],
+        actor.csrfToken,
+        "fixture-private-description",
+        "fixture-untrusted-request-id",
+        "unused-test-token",
+      ]) {
+        assert.ok(secret);
+        assert.equal(
+          logs.includes(secret),
+          false,
+          "found a sensitive value in logs",
+        );
+      }
+    },
+  );
   assert.equal(providerError, undefined);
 });
 
@@ -550,6 +859,19 @@ test("normal runtime registers the Console only with complete valid configuratio
     /requires/,
   );
   assert.throws(
+    () =>
+      readAuthConfig({ ...settings, TELEGRAM_CLIENT_SECRET: "has whitespace" }),
+    /requires/,
+  );
+  assert.throws(
+    () =>
+      readAuthConfig({
+        ...settings,
+        CONSOLE_ORIGIN: "https://console.example.invalid/callback",
+      }),
+    /origin/,
+  );
+  assert.throws(
     () => readAuthConfig({ ...settings, CONSOLE_IDLE_SECONDS: "0" }),
     /positive integer/,
   );
@@ -584,5 +906,53 @@ test("normal runtime registers the Console only with complete valid configuratio
   assert.equal(
     (await local.app.inject("/api/console/session")).statusCode,
     401,
+  );
+});
+
+test("rate limit is per route and socket IP, and each server has its own counter", async (t) => {
+  const settings = {
+    NODE_ENV: "production",
+    CONSOLE_ORIGIN: origin,
+    TELEGRAM_CLIENT_ID: clientId,
+    TELEGRAM_CLIENT_SECRET: clientSecret,
+  };
+  const first = createRuntime(settings, false).app;
+  const second = createRuntime(settings, false).app;
+  t.after(() => Promise.all([first.close(), second.close()]));
+  const callback = "/auth/telegram/callback";
+  const socket = "192.0.2.10";
+  for (let attempt = 0; attempt < 30; attempt++) {
+    assert.equal(
+      (await first.inject({ url: callback, remoteAddress: socket })).statusCode,
+      303,
+    );
+  }
+  const rejected = await first.inject({
+    url: callback,
+    remoteAddress: socket,
+    headers: { "x-forwarded-for": "192.0.2.11" },
+  });
+  assert.equal(rejected.statusCode, 429);
+  assert.deepEqual(rejected.json(), { error: "rate_limited" });
+  assert.match(String(rejected.headers["retry-after"]), /^[1-9]\d?$/);
+  assert.equal(rejected.headers["cache-control"], "no-store");
+  assert.equal(
+    (await first.inject({ url: callback, remoteAddress: "192.0.2.11" }))
+      .statusCode,
+    303,
+  );
+  assert.equal(
+    (
+      await first.inject({
+        method: "POST",
+        url: "/auth/telegram/start",
+        remoteAddress: socket,
+      })
+    ).statusCode,
+    403,
+  );
+  assert.equal(
+    (await second.inject({ url: callback, remoteAddress: socket })).statusCode,
+    303,
   );
 });

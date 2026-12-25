@@ -96,3 +96,49 @@
 - اجرای مستقل دوم `test:auth` (۶)، `test:tenancy` (۵)، `test:integration` (۱)، `pnpm lint`، `pnpm typecheck`، `pnpm test` (۲) و `pnpm build` همگی موفق بودند (۰، بدون skip). Edge Headless روی API build‌شده و پورت موقت، صفحهٔ RTL و نمایش فرم ورود پس از پاسخ 401 نشست را تأیید کرد (۰).
 - `git diff --check`، خالی بودن index و تطابق اسناد تصمیم و migrationهای قبلی با HEAD تأیید شدند. اسکن الگوهای عمومی credential روی تمام فایل‌های کاری مرتبط تطبیقی نداشت (rg=1). شاخه main، HEAD برابر 0b7639e. تغییرات 01.C.1 در پوشهٔ کاری هستند و AGENTS.md تغییر قبلی مالک است.
 - Gate نهایی این مأموریت **PASS در محیط کنترل‌شده**. کلاینت مجاز و HTTPS با callback ثبت‌شده برای آزمون ورود واقعی در دسترس نبود. وضعیت ورود واقعی Telegram و مرورگر در برابر callback واقعی تأیید نشده است. بازیابی واقعی و اتصال production در این مأموریت انجام نشدند. rate limit متکی به هر فرآیند است و سیاست نگهداری نشست‌ها و audit مستقل ورود باز است. دستور اجرا در [راهنمای مرحله](phase-01c1-authentication.md) ثبت شده است. گام بعد، بررسی و تأیید سپهر.
+
+## ۲۰۲۶-۱۲-۲۵ | Phase 01.C.2 — Telegram Integration & Authentication Hardening
+
+- Preflight روی main و HEAD 0b7639e. ۱۸ فایل 01.C.1 پس از بررسی diff، git diff --cached --check و اسکن بدون تطبیق الگوهای عمومی credential (git grep=1)، در Commit محلی ce6705a ثبت شدند. بلافاصله پس از ثبت فقط تغییر قبلی AGENTS.md در وضعیت Git بود.
+- Checkpoint میانی PARTIAL. credential و origin واقعی در محیط و فایل محلی وجود نداشتند. discovery و راهنمای رسمی بازبینی شدند. رویدادهای امنیتی برنامه، audit نشست و غیرفعال‌سازی در migration 0003، نمایش لغو ورود، اعتبارسنجی پیکربندی و آزمون‌های کنترل‌شده اضافه شدند. typecheck نخست API موفق بود (۰). دستور محیط مجاز، سیاست‌های Proposed و ماتریس آزمون در [راهنمای 01.C.2](phase-01c2-authentication-hardening.md) ثبت شدند. گام بعد آزمون migration و بازبینی مستقل است.
+
+### اعتبارسنجی اولیه — PASS در محیط کنترل‌شده
+
+- Windows PowerShell، Node 26.14.0، pnpm 10.32.1 و PostgreSQL 17.7. `install --frozen-lockfile` و اعمال migrationها روی DB خالی با نقش migrator موفق بودند (۰). `test:auth` با ۸، `test:tenancy` با ۵، `test:integration` با ۱ و `pnpm test` با ۲ آزمون/زیرآزمون موفق بودند (۰، بدون skip). `lint`، `typecheck` و `build` همگی ۰. هشدار پیشین DEP0205 در build دو برنامهٔ Vite تکرار شد.
+- در آزمایش مصنوعی، لغو معتبر مرورگر challenge را مصرف کرد. استفادهٔ مجدد و مرورگر دیگر رد شدند. خروج و غیرفعال‌سازی رویدادهای PostgreSQL ایجاد کردند. نقش runtime روی جدول audit امکان خواندن، درج و حذف مستقیم نداشت. آزمون لاگ، نبود code، state، cookie، CSRF، secret، متن خطای بیرونی و request-id ارسالی را بررسی کرد. آزمون سقف نرخ با دو نمونهٔ Fastify، ۴۲۹ درخواست ۳۱، Retry-After، عدم اعتماد به X-Forwarded-For و استقلال شمارنده‌ها را تأیید کرد.
+
+### DOUBLE CHECK — PARTIAL
+
+- بازبینی مستقل مسیر احراز، ترتیب کنترل Origin/CSRF و تماس با DB، تغییر شناسه هنگام ورود، مصرف اتمیک challenge، تمدید فعالیت، انقضای مطلق، لغو نشست در DB و tenant scope انجام شد. تست‌ها با `drizzle-kit migrate/check/generate` دوباره اجرا شدند و migration اضافه ساخته نشد. آزمون‌های auth (۸)، tenancy (۵)، readiness (۱)، پایه (۲)، lint، typecheck و build دوباره موفق بودند (۰). تصمیم‌نامه، معماری، ADRها و migrationهای 0000 تا 0002 با ce6705a تطبیق داشتند.
+- در DB مستقل، migrationهای 01.C.1 و نشست پیشین دوباره ساخته شدند. تزریق خطای SQLSTATE 22012 به migration 0003 هیچ جدول یا رکورد history باقی نگذاشت. نسخهٔ اصلی روی دادهٔ پیشین بالا آمد، نشست قبلی معتبر ماند و لغوش رویداد ایجاد کرد. migration مجدد تاریخچه را تغییر نداد (۰). در Edge Headless محلی، RTL، نمایش فرم ورود و پیام لغو تأیید شد. آزمون نخست Edge به علت تبدیل نویسهٔ الگوی بررسی در pipe PowerShell خطا داد (۱). خواندن متن مورد انتظار از فایل UTF-8 این خطای آزمون را رفع کرد (۰).
+- کنترل نگهداری ۷روزهٔ نشست و بازهٔ پیشنهادی audit، محدودسازی نرخ مشترک و رویهٔ بازیابی در وضعیت Proposed مستند شدند. پاک‌سازی خودکار یا recovery جدید فعال نیست. ورود واقعی، TLS/callback ثبت‌شده، WebView تلگرام و ظرفیت proxy چندپردازه آزموده نشدند. علت و قدم‌های سپهر در [راهنمای اجرایی 01.C.2](phase-01c2-authentication-hardening.md) ثبت شده‌اند.
+- طبق دستور جدید، AGENTS.md نسخهٔ ۱.۲ با حفظ سیاست قبلی و Double Check، روند Commit/Push شاخهٔ فاز، PR و شرط تأیید ادغام را ثبت کرد. `origin` به مخزن رسمی متصل شد. `main` محلی روی ce6705a و 01.C.2 روی شاخهٔ `phase/01-c-2` است.
+- `git ls-remote --symref origin HEAD 'refs/heads/*'` با خروجی ۰ هیچ ref برنگرداند. اسکن محتوای تاریخچه برای الگوهای عمومی credential و مسیر فایل‌های env و کلید، تطبیق مرتبطی پیدا نکرد. بررسی مستقل metadata در سه Commit موجود قبل از شاخهٔ فاز، نشانی ایمیل شخصی در فیلدهای author و committer پیدا کرد. مقدار آن در گزارش درج نشده است. Push پیش از ارسال مسدود شد. در نتیجه SHA روی GitHub، PR و دسترسی اینترنتی گزارش‌ها قابل تأیید نیستند. حفظ شناسه‌های قبلی و حذف همان اطلاعات از Commitهای قابل انتشار با هم ممکن نیستند.
+- Gate فاز **PARTIAL**. پیاده‌سازی و آزمون‌های محلی تکمیل شده‌اند. تحویل GitHub و آزمون واقعی تلگرام منتظر رفع موانع و تصمیم سپهر هستند. شروع 01.D و استقرار انجام نشدند.
+
+## ۲۰۲۶-۱۲-۲۵ | همگام‌سازی GitHub برای 01.C.2
+
+- پیش از اصلاح، `git ls-remote --refs origin` هیچ ref برنگرداند (۰) و GitHub مخزن رسمی را Public با شاخهٔ پیش‌فرض main گزارش کرد. با مجوز سپهر، تاریخچهٔ قبلی در bundle محلی خارج از مخزن پشتیبان‌گیری شد. `git bundle verify` موفق بود (۰). فایل پشتیبان منتشر نشد.
+- ایمیل noreply از نام کاربری و شناسهٔ تأییدشدهٔ حساب مالک و قالب رسمی GitHub برای حساب‌های ایجادشده پس از ۱۸ ژوئیهٔ ۲۰۱۷ تعیین شد. نشانی شخصی در فیلدهای author و committer سه Commit بازنویسی و ایمیل Git در سطح همین مخزن تنظیم شد. شناسه‌های بازنویسی‌شده به ترتیب c1279ec، e3fc5c0، 31b343d و 95c277d هستند. زمان‌ها، پیام‌ها، ترتیب و tree هر چهار Commit حفظ شدند.
+- بررسی اولیهٔ محتوای تاریخچه و metadata قابل انتشار برای الگوهای عمومی credential، فایل‌های env و کلید، و نشانی شخصی قبلی تطبیق نداشت. `git fsck --full --no-dangling` موفق بود (۰). Push عادی و اتمیک main و phase/01-c-2 موفق شد (۰). GitHub پیش‌فرض main با SHA کوتاه 31b343d را برگرداند و [PR شمارهٔ ۱](https://github.com/Sepehr312/SEPHERIX/pull/1) از شاخهٔ فاز به main باز شد.
+- **DOUBLE CHECK — PASS برای همگام‌سازی.** مقایسهٔ مستقل هر چهار جفت snapshot قبل و بعد با `git diff --exit-code` بدون اختلاف بود (۰). API عمومی GitHub وضعیت open، شاخه‌های درست، SHA پایه و head و انتساب author/committer سه Commit اصلاح‌شده به حساب مالک را تأیید کرد. گزارش پیشرفت با یک Commit مستنداتی روی شاخهٔ همان PR ثبت می‌شود. هیچ Force Push یا ادغامی انجام نشد.
+- **Phase 01.C.2 همچنان PARTIAL است.** ورود واقعی Telegram و مرورگر داخلی آن آزموده نشده‌اند. نسخهٔ قابل بازبینی روی GitHub است و گام بعد، بازبینی مالک است. فاز بعدی آغاز نشده است.
+
+## ۲۰۲۶-۱۲-۲۵ | Phase 01.C.2 — اصلاح‌های بازبینی PR شمارهٔ ۱
+
+- Preflight شاخهٔ `phase/01-c-2` با درخت کاری تمیز و HEAD برابر `800ac6b`. ref شاخه روی origin با HEAD یکسان بود و API عمومی GitHub باز بودن PR به `main` را تأیید کرد.
+- در `console-page.ts` نتیجهٔ ثبت از سرور بازیابی می‌شود و درخواست ناتمام در همان تب و با کلید حساب نگهداری می‌شود. در `console-routes.ts` و `db/tenancy.ts` مسیر خواندن بر اساس نشست احرازشده اضافه شد. migration 0004 و journal، lookup را به حساب فعال، مالکیت فعال و tenant فعال محدود می‌کنند. قرارداد POST و درخواست‌های تکراری همان حساب حفظ شد.
+- در `console-auth.integration.ts` بازیابی با Refresh و ورود مجدد، قطع پیش و پس از ثبت، باز کردن صفحهٔ قدیمی و پاسخ ۴۰۹، شمارش پروژه، نشست لغوشده و جداسازی حساب‌ها با اسکریپت واقعی کنسول روی HTTP محلی و PostgreSQL بررسی شدند. DOM شبیه‌سازی شد و ورودی و هویت OIDC مصنوعی بود.
+- `.github/workflows/ci.yml` با Node 24، PostgreSQL 17 موقت و نقش‌های مجزای migrator/runtime اضافه شد. دستور اجرای Windows و bash، سناریوهای مرورگر و WebView و پیش‌نیازهای BotFather و HTTPS در [راهنمای 01.C.2](phase-01c2-authentication-hardening.md) ثبت شده‌اند.
+
+### اعتبارسنجی اولیه
+
+- روی Windows با Node 26.14.0، pnpm 10.32.1 و PostgreSQL 17.7، provision نقش‌ها، `drizzle-kit migrate`، `lint`، `typecheck`، `build`، `test` (۲)، `test:integration` (۱) و `test:tenancy` (۵) موفق بودند (۰). build هشدار DEP0205 قبلی را داشت.
+- اجرای اول `test:auth` نشان داد درخواست‌های ورود اضافهٔ آزمون بازیابی، در ادامهٔ همان suite سقف نرخ IP آزمون لغو ورود را پر می‌کنند (۱). IP آزمایشی سناریوی بازیابی مستقل شد و اجرای مجدد `test:auth` با ۹ آزمون/زیرآزمون و بدون skip موفق بود (۰).
+
+### DOUBLE CHECK — PARTIAL
+
+- بازبینی مستقل مسیر احراز و scope تراکنش، grant تابع فقط به runtime، کنترل عضویت و وضعیت tenant، حفظ POST و بررسی اختلاف شاخه انجام شد. AGENTS.md، تصمیم‌نامه، معماری، ADRها و migrationهای 0000 تا 0003 با HEAD آغاز کار تطبیق داشتند. کاربرد context مربوط به container در CI با مستند GitHub بررسی شد و پورت سرویس در runner به 55432 نگاشت شد. `actionlint 1.7.12` برای workflow موفق بود (۰).
+- بار دوم روی Node 26، اجرای مجدد `drizzle-kit migrate/check`، `lint`، `typecheck`، `build`، `test` (۲)، `test:integration` (۱)، `test:tenancy` (۵) و `test:auth` (۹) همگی موفق بودند (۰، بدون skip). تلاش نصب موقت Node 24 با npm در Windows با EPERM پایان یافت (۱). نتیجهٔ runner GitHub جداگانه از اجرای محلی احراز می‌شود.
+- اسکن الگوهای رایج credential در تاریخچهٔ قابل انتشار و مسیرهای فایل حساس، metadata و `git fsck --full --no-dangling` بررسی شدند. credentialهای PostgreSQL در workflow فقط دادهٔ ثابت مصنوعی برای runner موقت هستند. وضعیت فاز **PARTIAL** است. ورود و WebView واقعی Telegram به کلاینت آزمایشی مجاز، HTTPS معتبر و callback ثبت‌شده نیاز دارند. rate limiting مستقل هر پردازه همچنان مانع آمادگی Production است.
+- گام بعد پس از بررسی CI، اجرای پذیرش واقعی Telegram طبق راهنما و بازبینی سپهر است.

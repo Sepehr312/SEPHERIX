@@ -22,6 +22,20 @@
       "when": 1798152965455,
       "tag": "0002_console_login_challenges",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798177793234,
+      "tag": "0003_console_security_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798177793235,
+      "tag": "0004_first_project_lookup",
+      "breakpoints": true
     }
   ]
 }

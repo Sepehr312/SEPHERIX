@@ -108,7 +108,7 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
       SELECT relname, relrowsecurity, relforcerowsecurity, pg_get_userbyid(relowner) AS owner
       FROM pg_class WHERE relnamespace = 'sepherix'::regnamespace AND relkind = 'r'
       ORDER BY relname`);
-      assert.equal(tables.rowCount, 8);
+      assert.equal(tables.rowCount, 9);
       for (const row of tables.rows) {
         const protectedTable = [
           "users",
@@ -148,6 +148,9 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
 
       for (const query of [
         "SELECT * FROM sepherix.console_sessions",
+        "SELECT * FROM sepherix.console_security_events",
+        "INSERT INTO sepherix.console_security_events (event, user_id) VALUES ('session_issued', gen_random_uuid())",
+        "DELETE FROM sepherix.console_security_events",
         "SELECT * FROM sepherix.external_identities",
         "SELECT * FROM sepherix.tenant_bootstraps",
         "CREATE TABLE sepherix.unexpected (id int)",

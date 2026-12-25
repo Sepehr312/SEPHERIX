@@ -43,6 +43,20 @@ export function createTenancy(pool: Pool) {
   }
 
   return {
+    readFirstOwnedProject(userId: string) {
+      return withUser(userId, async (tx) => {
+        const { rows } = await tx.execute<{
+          tenantId: string;
+          projectId: string;
+          name: string;
+        }>(sql`
+          SELECT tenant_id AS "tenantId", project_id AS "projectId", name
+          FROM sepherix.first_owned_project()
+        `);
+        return rows[0] ?? null;
+      });
+    },
+
     bootstrap(
       userId: string,
       request: {
