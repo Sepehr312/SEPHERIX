@@ -142,3 +142,21 @@
 - بار دوم روی Node 26، اجرای مجدد `drizzle-kit migrate/check`، `lint`، `typecheck`، `build`، `test` (۲)، `test:integration` (۱)، `test:tenancy` (۵) و `test:auth` (۹) همگی موفق بودند (۰، بدون skip). تلاش نصب موقت Node 24 با npm در Windows با EPERM پایان یافت (۱). نتیجهٔ runner GitHub جداگانه از اجرای محلی احراز می‌شود.
 - اسکن الگوهای رایج credential در تاریخچهٔ قابل انتشار و مسیرهای فایل حساس، metadata و `git fsck --full --no-dangling` بررسی شدند. credentialهای PostgreSQL در workflow فقط دادهٔ ثابت مصنوعی برای runner موقت هستند. وضعیت فاز **PARTIAL** است. ورود و WebView واقعی Telegram به کلاینت آزمایشی مجاز، HTTPS معتبر و callback ثبت‌شده نیاز دارند. rate limiting مستقل هر پردازه همچنان مانع آمادگی Production است.
 - گام بعد پس از بررسی CI، اجرای پذیرش واقعی Telegram طبق راهنما و بازبینی سپهر است.
+
+## ۲۰۲۶-۱۲-۲۵ | تثبیت 01.C.2 و Phase 01.D.1 — طراحی RBAC
+
+- Preflight با درخت کاری تمیز روی phase/01-c-2 و HEAD برابر 4ee20e7. PR شمارهٔ ۱ با همان head و base برابر main بررسی شد. GitHub check verify برای همان SHA با [نتیجه success](https://github.com/Sepehr312/SEPHERIX/actions/runs/51742447390/job/159956285490) پایان یافت. بررسی git diff --check origin/main...HEAD بدون خطا بود (۰).
+- پذیرش محلی 01.C.2 **PASS** بر اساس شواهد آزمون ثبت‌شده محلی و CI. پذیرش واقعی Telegram OIDC و WebView اجرا نشده و طبق D-003 به Phase 03 منتقل شد. احراز واقعی Buyer نیز در Phase 03 است.
+- PR شمارهٔ ۱ با مجوز سپهر و قید SHA ادغام شد. commit ادغام c2d8e7d است. git fetch origin، git merge --ff-only origin/main و بررسی ancestor بودن 4ee20e7 موفق بودند (۰). شاخهٔ phase/01-d-1 از همین main ساخته شد.
+- Checkpoint طراحی. [ADR پیشنهادی](adr/phase-01d1-rbac.md) ماتریس، scope، RLS، اعطا/لغو، Audit و آزمون‌های فاز پیاده‌سازی را ثبت کرد. تصمیم زمان‌بندی در decision-log.md افزوده شد. گام بعد بازبینی مستقل و PR برای تأیید سپهر است.
+
+### اعتبارسنجی اولیه
+
+- کنترل اولیه git diff --check موفق بود (۰). Markdown با خواندن سخت‌گیرانه UTF-8، وجود مقصد پیوندهای محلی و تعداد ستون جدول‌ها در PowerShell بررسی شد (۰). بررسی staged diff فقط سه سند مورد انتظار را نشان داد. git fsck --full --no-dangling موفق بود (۰).
+
+### DOUBLE CHECK — PASS (طراحی مستند)
+
+- ماتریس و مدل داده دوباره با AGENTS.md نسخه ۱.۲، D-003، ADRهای هویت و tenancy، schema و migrationهای RLS و بازیابی پروژه مالک تطبیق داده شدند. بازبینی برای Admin بدون عضویت، scope Buyer و Staff، وضعیت پیش‌فرض، درخواست مستقیم، لغو هم‌زمان، Audit و نشت از policy و constraint انجام شد.
+- دو مسیر Staff در بازبینی دقیق‌تر شدند. تغییر اقلام منتشرشده به Draft قابل بازبینی مالک محدود شد و تغییر وضعیت سفارش به تصویب فهرست transition وابسته شد. الزام عدم فعال‌سازی تخصیص کهنه پس از اعطای دوباره صریح شد. کنترل پیوند، UTF-8، جدول و staged diff پس از اصلاح موفق بود (۰).
+- آزمون runtime، migration و احراز واقعی برای این زیرفاز مستنداتی اجرا نشدند. سناریوهای منفی، آزمون DB و هم‌زمانی معیار پیاده‌سازی بعدی‌اند. تأیید ماتریس، دعوت و Audit با سپهر است. اجرای محلی این خروجی به بررسی سه فایل Markdown و git diff --check محدود است.
+- گام بعد بازبینی PR توسط سپهر. پیاده‌سازی RBAC پس از تأیید طراحی آغاز می‌شود.
