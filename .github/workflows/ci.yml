@@ -57,4 +57,11 @@ jobs:
       - run: npx --yes pnpm@10.32.1 --filter @sepherix/api exec drizzle-kit migrate
       - run: npx --yes pnpm@10.32.1 --filter @sepherix/api test:integration
       - run: npx --yes pnpm@10.32.1 --filter @sepherix/api test:tenancy
+      - run: npx --yes pnpm@10.32.1 --filter @sepherix/console exec playwright install --with-deps chromium
       - run: npx --yes pnpm@10.32.1 --filter @sepherix/api test:auth
+        env:
+          SEPHERIX_BROWSER_AUTH: "1"
+          SEPHERIX_BROWSER: chromium
+      - run: npx --yes pnpm@10.32.1 --filter @sepherix/console test:console
+        env:
+          SEPHERIX_BROWSER: chromium

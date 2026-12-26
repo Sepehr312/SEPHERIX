@@ -276,6 +276,15 @@ export async function registerConsole(
     },
   );
 
+  app.get(
+    "/api/console/projects",
+    { exposeHeadRoute: false },
+    async (request, reply) => {
+      const actor = await principal(request, reply);
+      if (actor) return tenancy.listProjects(actor.userId);
+    },
+  );
+
   app.post("/auth/logout", async (request, reply) => {
     const actor = await principal(request, reply, true);
     if (!actor) return;

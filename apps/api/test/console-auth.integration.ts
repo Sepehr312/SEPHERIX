@@ -7,9 +7,17 @@ import {
   sign,
 } from "node:crypto";
 import test from "node:test";
+import { createRequire } from "node:module";
 import { Writable } from "node:stream";
 import { runInNewContext } from "node:vm";
-import { customFetch } from "openid-client";
+import {
+  allowInsecureRequests,
+  ClientSecretBasic,
+  Configuration,
+  customFetch,
+  enableNonRepudiationChecks,
+  type CustomFetch,
+} from "openid-client";
 import pg from "pg";
 import { buildApp } from "../src/app.ts";
 import { readAuthConfig } from "../src/auth-config.ts";
@@ -27,6 +35,8 @@ const clientSecret = "synthetic-client-secret";
 const hash = (value: string) => createHash("sha256").update(value);
 
 test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
+  const browserTest = process.env.SEPHERIX_BROWSER_AUTH === "1";
+  const browserOrigin = "http://127.0.0.1:5281";
   const { postgres } = readConfig(process.env);
   const migrationUrl = process.env.MIGRATION_DATABASE_URL;
   assert.ok(migrationUrl && postgres.database.startsWith("sepherix_test_"));
@@ -74,7 +84,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
   const codes = new Map<string, Code>();
   let exchanges = 0;
   let providerError: unknown;
-  oidc[customFetch] = async (url, options) => {
+  const providerFetch: CustomFetch = async (url, options) => {
     if (url === issuer + "/.well-known/jwks.json") {
       return Response.json({
         keys: [
@@ -95,9 +105,12 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       );
       const body = new URLSearchParams(String(options.body));
       assert.equal(body.get("client_id"), clientId);
-      assert.equal(
-        body.get("redirect_uri"),
-        origin + "/auth/telegram/callback",
+      const callbackOrigins = browserTest ? [origin, browserOrigin] : [origin];
+      assert.ok(
+        callbackOrigins.some(
+          (candidate) =>
+            body.get("redirect_uri") === candidate + "/auth/telegram/callback",
+        ),
       );
       assert.equal(body.get("grant_type"), "authorization_code");
       const code = body.get("code") ?? "";
@@ -143,6 +156,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       throw error;
     }
   };
+  oidc[customFetch] = providerFetch;
   app.register(async (scope) => {
     await registerConsole(
       scope,
@@ -267,6 +281,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
         { aud: "wrong-audience" },
         { exp: 1 },
         { sub: "" },
+        { sub: undefined },
         { exp: undefined },
         { exp: Math.floor(Date.now() / 1000) - 1 },
         { iat: Math.floor(Date.now() / 1000) + 60 },
@@ -316,7 +331,10 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       );
       assert.equal(identities.rowCount, 1);
       const rotated = browserCookie(
-        await finish(await begin(alice), firstCookie),
+        await finish(
+          await begin(alice, { preferred_username: "updated_name" }),
+          firstCookie,
+        ),
         "session",
       );
       assert.notEqual(rotated, firstCookie);
@@ -369,6 +387,49 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     assert.equal(right.statusCode, 200, right.body);
     const ids = left.json<{ tenantId: string; projectId: string }>();
     assert.deepEqual(right.json(), ids);
+    const list = (cookie?: string) =>
+      app.inject({
+        url: "/api/console/projects",
+        headers: cookie ? { cookie, "x-role": "owner" } : {},
+      });
+    const summary = { ...ids, name: payload.projectName };
+    assert.equal((await list()).statusCode, 401);
+    assert.deepEqual((await list(second)).json(), {
+      projects: [],
+      canCreateFirstProject: true,
+    });
+    const owned = await list(first);
+    assert.equal(owned.headers["cache-control"], "no-store");
+    assert.deepEqual(owned.json(), {
+      projects: [{ ...summary, status: "draft" }],
+      canCreateFirstProject: false,
+    });
+    const otherPayload = {
+      requestId: randomUUID(),
+      tenantName: "Isolated fixture tenant",
+      projectName: "Isolated fixture project",
+    };
+    const otherBootstrap = await submit(
+      { origin, cookie: second, "x-csrf-token": other.csrfToken },
+      otherPayload,
+    );
+    assert.equal(otherBootstrap.statusCode, 200);
+    assert.deepEqual((await list(second)).json(), {
+      projects: [
+        {
+          ...otherBootstrap.json(),
+          name: otherPayload.projectName,
+          status: "draft",
+        },
+      ],
+      canCreateFirstProject: false,
+    });
+    assert.deepEqual((await list(first)).json(), owned.json());
+    const audit = await admin.query(
+      "SELECT correlation_id FROM sepherix.rbac_audit_events WHERE tenant_id = $1 AND action = 'tenant_created'",
+      [ids.tenantId],
+    );
+    assert.deepEqual(audit.rows, [{ correlation_id: payload.requestId }]);
     assert.equal(
       (await submit(headers, { ...payload, requestId: randomUUID() }))
         .statusCode,
@@ -387,11 +448,17 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     assert.equal(mine.statusCode, 200);
     assert.equal(mine.json().status, "draft");
     assert.equal((await app.inject({ url: projectUrl })).statusCode, 401);
-    assert.equal(
-      (await app.inject({ url: projectUrl, headers: { cookie: second } }))
-        .statusCode,
-      404,
-    );
+    const outsideScope = await app.inject({
+      url: projectUrl,
+      headers: { cookie: second },
+    });
+    const missing = await app.inject({
+      url: `/api/console/tenants/${ids.tenantId}/projects/${randomUUID()}`,
+      headers: { cookie: second },
+    });
+    assert.equal(outsideScope.statusCode, 404);
+    assert.equal(missing.statusCode, outsideScope.statusCode);
+    assert.deepEqual(missing.json(), outsideScope.json());
     assert.equal(
       (
         await app.inject({
@@ -494,6 +561,10 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
         },
       });
     assert.equal((await staffRead()).statusCode, 404);
+    assert.deepEqual((await list(staffCookie)).json(), {
+      projects: [],
+      canCreateFirstProject: false,
+    });
     const assign = {
       operation: "assign",
       grantId: live.invitationId,
@@ -502,6 +573,10 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     };
     assert.equal((await change(assign, staffHeaders)).statusCode, 404);
     assert.equal((await change(assign)).statusCode, 204);
+    assert.deepEqual((await list(staffCookie)).json(), {
+      projects: [summary],
+      canCreateFirstProject: false,
+    });
     const assigned = await staffRead();
     assert.equal(assigned.statusCode, 200);
     assert.deepEqual(assigned.json(), {
@@ -551,6 +626,10 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     );
     assert.equal((await change(assign)).statusCode, 404);
     assert.equal((await staffRead()).statusCode, 404);
+    assert.deepEqual((await list(staffCookie)).json(), {
+      projects: [],
+      canCreateFirstProject: false,
+    });
     const renewal = await issue();
     assert.equal((await accept(renewal.invitationToken)).statusCode, 204);
     assert.equal((await change(assign)).statusCode, 404);
@@ -603,6 +682,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       headers,
     });
     assert.equal(logout.statusCode, 204);
+    assert.equal((await list(first)).statusCode, 401);
     assert.match(
       String(logout.headers["set-cookie"]),
       /Max-Age=0|Expires=Thu, 01 Jan 1970/i,
@@ -993,6 +1073,80 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       }
     },
   );
+  if (browserTest) {
+    await t.test(
+      "React browser uses the actual Fastify session and PostgreSQL onboarding",
+      async () => {
+        const browserApp = buildApp(async () => {}, false);
+        try {
+          const subject = randomUUID();
+          const { runBrowserAuth } = createRequire(import.meta.url)(
+            "../../console/test/console-auth.browser.mjs",
+          );
+          await runBrowserAuth({
+            origin: browserOrigin,
+            async startApi(provider: string) {
+              const browserOidc = new Configuration(
+                {
+                  issuer,
+                  authorization_endpoint: provider,
+                  token_endpoint: issuer + "/token",
+                  jwks_uri: issuer + "/.well-known/jwks.json",
+                },
+                clientId,
+                { id_token_signed_response_alg: "RS256" },
+                ClientSecretBasic(clientSecret),
+              );
+              browserOidc[customFetch] = providerFetch;
+              allowInsecureRequests(browserOidc);
+              enableNonRepudiationChecks(browserOidc);
+              await browserApp.register(async (scope) => {
+                await registerConsole(
+                  scope,
+                  { ...auth, origin: browserOrigin, secure: false },
+                  browserOidc,
+                  createConsoleAuthStore(pool),
+                  createTenancy(pool),
+                );
+              });
+              let dropBootstrapResponse = true;
+              browserApp.addHook("onSend", async (request, reply, payload) => {
+                if (
+                  dropBootstrapResponse &&
+                  request.method === "POST" &&
+                  request.routeOptions.url === "/api/console/bootstrap" &&
+                  reply.statusCode === 200
+                ) {
+                  dropBootstrapResponse = false;
+                  reply.hijack();
+                  reply.raw.destroy();
+                }
+                return payload;
+              });
+              return browserApp.listen({ host: "127.0.0.1", port: 0 });
+            },
+            issue(challenge: string) {
+              const code = randomUUID();
+              codes.set(code, {
+                subject,
+                challenge,
+                claimOverrides: {},
+                badSignature: false,
+              });
+              return code;
+            },
+          });
+          const result = await admin.query(
+            "SELECT FROM sepherix.tenant_bootstraps b JOIN sepherix.external_identities i ON i.user_id = b.user_id WHERE i.subject = $1",
+            [subject],
+          );
+          assert.equal(result.rowCount, 1);
+        } finally {
+          await browserApp.close();
+        }
+      },
+    );
+  }
   assert.equal(providerError, undefined);
 });
 

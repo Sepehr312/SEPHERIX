@@ -57,6 +57,13 @@
       "when": 1798185064091,
       "tag": "0007_staff_grant_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798213000000,
+      "tag": "0008_console_project_list",
+      "breakpoints": true
     }
   ]
 }
