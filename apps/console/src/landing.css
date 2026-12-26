@@ -26,12 +26,14 @@
 }
 
 .console-content h1 {
-  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  font-size: clamp(1.7rem, 7.5vw, 2rem);
+  line-height: 1.3;
   font-weight: 800;
 }
 
 .console-content h2 {
-  font-size: 1.15rem;
+  font-size: clamp(1.2rem, 5.5vw, 1.48rem);
+  line-height: 1.4;
   font-weight: 750;
 }
 
@@ -39,7 +41,7 @@
 .console-project-row {
   display: grid;
   align-content: start;
-  gap: 0.75rem;
+  gap: 1rem;
 }
 
 .console-landing .ds-bottom-nav {
@@ -72,12 +74,16 @@
 
 .console-home .ds-primary,
 .console-home .ds-primary:enabled:hover {
-  min-block-size: 3.25rem;
+  min-block-size: 3.5rem;
+  border-color: var(--console-control-edge);
+  border-radius: 1rem;
   color: var(--ds-primary-ink);
   background: var(--ds-primary-fill);
   font-weight: 800;
+  font-size: 1.22rem;
   box-shadow:
-    inset 0 0 8px var(--home-shine),
+    inset 0 0 9px var(--console-control-shine),
+    inset 0 1px 2px var(--console-control-shine),
     0 4px 9px var(--home-shadow);
 }
 
@@ -85,33 +91,62 @@
   box-shadow: inset 0 0 0 2px var(--ds-line);
 }
 
+.console-home .console-content > h1 {
+  margin-block-start: 0.4rem;
+}
+
 .console-home .console-content > h1 + p {
-  margin-block-start: -0.75rem;
+  margin-block: -0.45rem 1.05rem;
+  font-size: 1.1rem;
 }
 
 .console-template-intro {
   display: grid;
-  grid-template-columns: minmax(0, 33%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.7rem;
+  min-block-size: 8.2rem;
+}
+
+.console-template-intro p {
+  margin-block-start: 0.32rem;
+  font-size: 0.97rem;
 }
 
 .console-feature .home-categories li {
-  min-block-size: 3.75rem;
+  min-block-size: 4.55rem;
   padding: 0.55rem 0.15rem;
 }
 
-.console-platform,
-.console-project-row h2 {
+.console-platform {
   display: flex;
   align-items: center;
   gap: 0.75rem;
 }
 
+.console-platform-label {
+  display: block;
+  padding-inline-start: 3.65rem;
+}
+
 .console-platform {
+  background: var(--console-control);
+  border: 1px solid var(--console-control-edge);
   border-radius: var(--ds-control-radius);
-  padding: 0.55rem;
+  padding: 0.32rem;
+  font-size: 1.15rem;
   font-weight: 750;
+}
+
+.console-platform .telegram-symbol {
+  inline-size: 2.65rem;
+  block-size: 2.65rem;
+  border-radius: 0.8rem;
+}
+
+.telegram-symbol svg {
+  inline-size: 1.2rem;
+  block-size: 1.2rem;
 }
 
 .telegram-symbol,
@@ -126,20 +161,23 @@
 }
 
 .telegram-symbol {
-  color: #162c47;
-  background: var(--ds-brand-core);
+  color: #eff7ff;
+  background: linear-gradient(145deg, #39adee, #0872d4);
+  border-color: rgb(228 248 255 / 60%);
 }
 
 .console-profile {
   display: grid;
   justify-items: center;
   text-align: center;
-  gap: 0.75rem;
+  gap: 0.6rem;
+  min-block-size: 10.2rem;
+  padding-block: 0.75rem;
 }
 
 .console-profile > svg {
-  inline-size: 4.25rem;
-  block-size: 4.25rem;
+  inline-size: 5.4rem;
+  block-size: 5.4rem;
   padding: 1rem;
 }
 
@@ -163,7 +201,7 @@
   padding: 0.6rem 0.15rem;
   min-block-size: var(--ds-target);
   cursor: pointer;
-  border: 1px solid var(--ds-line);
+  border: 1px solid var(--home-edge);
   border-radius: var(--ds-control-radius);
   background: var(--home-shine);
 }
@@ -201,12 +239,12 @@
 }
 
 .console-login-art {
-  inline-size: min(63%, 13rem);
-  margin-block: 0.65rem;
+  inline-size: min(65%, 13.7rem);
+  margin-block: 1.55rem 0.9rem;
 }
 
 .console-landing-grid h1 {
-  font-size: 2rem;
+  font-size: clamp(1.85rem, 8vw, 2.25rem);
   font-weight: 800;
 }
 
@@ -216,17 +254,38 @@
 }
 
 .console-landing-grid form {
-  margin-block-start: 1rem;
+  margin-block-start: 1.75rem;
+}
+
+.console-landing-grid .ds-button {
+  min-block-size: 4.85rem;
+  border-radius: 1.65rem;
+  font-size: 1.52rem;
+}
+
+.console-landing-grid .telegram-symbol {
+  inline-size: 2.85rem;
+  block-size: 2.85rem;
 }
 
 .console-home .ds-sheet {
   background: linear-gradient(155deg, var(--ds-base), var(--ds-tint));
   border-color: var(--home-edge);
-  inset-block-end: calc(5.5rem + env(safe-area-inset-bottom));
-  max-block-size: calc(
-    100dvh - 6.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  inset-block-end: calc(var(--console-nav-bottom) + var(--console-nav-height));
+  inline-size: min(
+    calc(
+      100% - 0.25rem - env(safe-area-inset-left) - env(safe-area-inset-right)
+    ),
+    31rem
   );
-  border-radius: var(--ds-radius);
+  max-inline-size: 100%;
+  margin-block-end: 0;
+  padding-block: 0.8rem;
+  max-block-size: calc(
+    100dvh - var(--console-nav-bottom) - var(--console-nav-height) -
+      max(1rem, env(safe-area-inset-top))
+  );
+  border-radius: 2rem 2rem 0 0;
 }
 
 .console-home .ds-sheet::before {
@@ -235,19 +294,28 @@
   inline-size: 2.5rem;
   block-size: 0.25rem;
   border-radius: 1rem;
-  margin: 0 auto 0.75rem;
-  background: var(--ds-line);
+  margin: 0 auto 0.45rem;
+  background: var(--console-control-edge);
 }
 
 .console-home .ds-sheet::backdrop {
   background: rgb(10 31 65 / 16%);
-  clip-path: inset(0 0 calc(5.5rem + env(safe-area-inset-bottom)));
+  clip-path: inset(
+    5.85rem 0 calc(var(--console-nav-bottom) + var(--console-nav-height))
+  );
   backdrop-filter: blur(3px);
 }
 
 .console-home .ds-input,
 .console-home .ds-secondary {
-  background: color-mix(in srgb, var(--ds-base) 58%, var(--ds-tint));
+  background:
+    linear-gradient(145deg, var(--console-control), transparent),
+    var(--console-control);
+  border-color: var(--console-control-edge);
+  border-radius: 1rem;
+  min-block-size: 3.35rem;
+  font-size: 1.1rem;
+  box-shadow: inset 0 1px 2px var(--console-control-shine);
 }
 
 .console-home .ds-secondary:hover {
@@ -264,11 +332,95 @@
 }
 
 .console-home .ds-dialog-heading h2 {
-  font-size: 1.35rem;
+  font-size: 1.6rem;
 }
 
 .console-home .ds-dialog-heading button {
   position: absolute;
   inset-inline-end: 0;
+  border-color: var(--console-control-edge);
   border-radius: 50%;
+}
+
+.console-feature label,
+.console-home legend {
+  font-size: 1.1rem;
+}
+
+.console-home .ds-field {
+  min-inline-size: 0;
+}
+
+.console-search label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.console-search {
+  margin-block-end: 0.4rem;
+}
+
+.console-home .console-search input {
+  min-block-size: 3.75rem;
+  padding-inline-start: 2.9rem;
+}
+
+.console-home .console-search svg {
+  inline-size: 1.36rem;
+  block-size: 1.36rem;
+  inset-inline-start: 0.95rem;
+}
+
+.console-search input::placeholder {
+  color: var(--ds-muted);
+  opacity: 1;
+}
+
+.console-project-row {
+  min-block-size: 11rem;
+}
+
+.console-project-info {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.console-project-info > svg {
+  inline-size: 2.35rem;
+  block-size: 2.35rem;
+  flex: none;
+}
+
+.console-project-info .home-badge {
+  margin-block: 0.35rem 0;
+}
+
+.console-home .ds-sheet .console-feature {
+  gap: 0.52rem;
+}
+
+.console-home .ds-sheet .ds-dialog-heading {
+  margin-block-end: 0.25rem;
+}
+
+.console-home .ds-sheet .ds-field {
+  gap: 0.18rem;
+}
+
+.console-home .ds-sheet .ds-input {
+  min-block-size: 3rem;
+}
+
+.console-home .ds-sheet .ds-primary {
+  margin-block-start: 0.2rem;
+  min-block-size: 3.25rem;
+}
+
+.console-content > .ds-secondary {
+  min-block-size: 3.9rem;
+  font-weight: 620;
 }

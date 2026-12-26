@@ -34,17 +34,9 @@ export function ConsoleHome({ projects, canCreateFirstProject }: HomeProps) {
               <span className="home-badge">پیش‌نویس</span>
             )}
             <h1>
-              {first ? (
-                <bdi>{first.name}</bdi>
-              ) : (
-                <>
-                  فروشگاه خودت
-                  <br />
-                  را بساز
-                </>
-              )}
+              {first ? <bdi>{first.name}</bdi> : <>اولین فروشگاهت را بساز</>}
             </h1>
-            <p>{first ? "پروژهٔ فروشگاه تلگرامی شما" : "بدون برنامه‌نویسی"}</p>
+            {first && <p>پروژهٔ فروشگاه تلگرامی شما</p>}
           </div>
         </div>
         {first || canCreateFirstProject ? (
@@ -54,7 +46,7 @@ export function ConsoleHome({ projects, canCreateFirstProject }: HomeProps) {
             data-continue={first ? "true" : undefined}
           >
             <ArrowRight aria-hidden="true" />
-            {first ? "ادامه ساخت" : "ساخت اولین پروژه"}
+            {first ? "ادامه ساخت" : "ساخت پروژه"}
           </a>
         ) : (
           <p>ساخت پروژه در این حساب در دسترس نیست.</p>
@@ -65,26 +57,19 @@ export function ConsoleHome({ projects, canCreateFirstProject }: HomeProps) {
         <a className="home-shortcut home-glass" href="/console/projects">
           <Folder aria-hidden="true" />
           <span>
-            {first ? "پروژه‌ها" : "پروژه‌های من"}
-            <small>
-              {projects.length.toLocaleString("fa")}
-              {first ? "" : " پروژه"}
-            </small>
+            پروژه‌ها
+            <small>{projects.length.toLocaleString("fa")}</small>
           </span>
           <ChevronLeft aria-hidden="true" />
         </a>
         <a
           className="home-shortcut home-glass"
-          href={first ? "/console/projects?status=draft" : "/console/templates"}
+          href="/console/projects?status=draft"
         >
-          {first ? (
-            <SquarePen aria-hidden="true" />
-          ) : (
-            <Box aria-hidden="true" />
-          )}
+          <SquarePen aria-hidden="true" />
           <span>
-            {first ? "پیش‌نویس‌ها" : "قالب‌ها"}
-            {first && <small>{draftCount.toLocaleString("fa")}</small>}
+            پیش‌نویس‌ها
+            <small>{draftCount.toLocaleString("fa")}</small>
           </span>
           <ChevronLeft aria-hidden="true" />
         </a>

@@ -78,6 +78,7 @@ try {
   async function checkLayout(name) {
     const main = page.getByRole("main");
     await main.getByRole("heading", { level: 1 }).waitFor();
+    await page.evaluate(() => document.fonts.ready);
     for (const width of [320, 360, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 780 });
       const safe = width === 320;
@@ -86,6 +87,7 @@ try {
           ? { top: 45, bottom: 34, left: 18, right: 18 }
           : { top: 0, bottom: 0, left: 0, right: 0 },
       });
+      let daytime;
       for (const theme of ["light", "dark"]) {
         const surface = page.locator(".ds");
         if (name === "landing") {
@@ -129,6 +131,20 @@ try {
         if (safe) assert.equal(layout.top, "45px");
         assert.equal(layout.direction, "rtl");
         assert.equal(layout.content, layout.width, `${name} ${width} ${theme}`);
+
+        const geometry = await page.evaluate(() =>
+          Array.from(
+            document.querySelectorAll(
+              "header, main h1, .home-glass, .console-login-art, .ds-primary, .ds-input, .ds-bottom-nav",
+            ),
+            (element) => {
+              const box = element.getBoundingClientRect();
+              return [box.x, box.y, box.width, box.height];
+            },
+          ),
+        );
+        if (theme === "light") daytime = geometry;
+        else assert.deepEqual(geometry, daytime, name + " at " + width);
         if (width === 390) {
           await page.evaluate(() => document.fonts.ready);
           const result = await new AxeBuilder({ page }).analyze();
@@ -175,7 +191,7 @@ try {
     "پروژه‌ها",
     "حساب",
   ]);
-  await page.getByRole("link", { name: "ساخت اولین پروژه" }).click();
+  await page.getByRole("link", { name: "ساخت پروژه" }).click();
 
   await checkLayout("create");
   await navigation.getByRole("link", { name: "قالب‌ها" }).tap();

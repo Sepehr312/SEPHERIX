@@ -458,11 +458,14 @@ export function Console() {
                 <p>مدیریت و ادامهٔ ساخت پروژه‌ها</p>
                 {draftsOnly && <a href="/console/projects">همهٔ پروژه‌ها</a>}
                 {state.projects.length > 0 && (
-                  <SearchInput
-                    label="جست‌وجو در پروژه‌ها"
-                    value={search}
-                    onChange={(event) => setSearch(event.currentTarget.value)}
-                  />
+                  <div className="console-search">
+                    <SearchInput
+                      label="جست‌وجو در پروژه‌ها"
+                      placeholder="جست‌وجوی پروژه"
+                      value={search}
+                      onChange={(event) => setSearch(event.currentTarget.value)}
+                    />
+                  </div>
                 )}
                 {!visible.length && (
                   <GlassCard>
@@ -489,15 +492,18 @@ export function Console() {
                     className="console-project-row home-glass"
                     key={project.projectId}
                   >
-                    <div>
-                      <h2>
-                        <Folder aria-hidden="true" /> <bdi>{project.name}</bdi>
-                      </h2>
-                      <p>
-                        {project.status === "draft"
-                          ? "پیش‌نویس"
-                          : "پروژهٔ تخصیص‌یافته"}
-                      </p>
+                    <div className="console-project-info">
+                      <Folder aria-hidden="true" />
+                      <div>
+                        <h2>
+                          <bdi>{project.name}</bdi>
+                        </h2>
+                        <span className="home-badge">
+                          {project.status === "draft"
+                            ? "پیش‌نویس"
+                            : "پروژهٔ تخصیص‌یافته"}
+                        </span>
+                      </div>
                     </div>
                     <PrimaryButton
                       onClick={() => {
@@ -525,11 +531,14 @@ export function Console() {
                 <h1>ساخت پروژه</h1>
                 <p>ایجاد پیش‌نویس فروشگاه تلگرامی</p>
                 <GlassCard className="console-feature home-glass">
-                  <div className="console-platform home-glass">
-                    <span className="telegram-symbol">
-                      <Send aria-hidden="true" />
-                    </span>{" "}
-                    تلگرام
+                  <div className="console-platform-field">
+                    <span className="console-platform-label">پلتفرم</span>
+                    <div className="console-platform">
+                      <span className="telegram-symbol">
+                        <Send aria-hidden="true" />
+                      </span>
+                      تلگرام
+                    </div>
                   </div>
                   {state.canCreateFirstProject ? (
                     draftForm(state.session)
