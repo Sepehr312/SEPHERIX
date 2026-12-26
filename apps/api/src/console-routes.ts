@@ -10,20 +10,64 @@ import type {
 import type { Configuration } from "openid-client";
 import type { AuthConfig } from "./auth-config.ts";
 import type { ConsoleAuthStore } from "./db/console-auth.ts";
+import {
+  DraftConflictError,
+  maxDraftRevision,
+  type createForgeStorage,
+} from "./db/forge.ts";
 import { createTenancy, TenantAccessError } from "./db/tenancy.ts";
 import { consoleHtml, consoleScript } from "./console-page.ts";
 import {
   consoleCatalogSchema,
   readConsoleCatalog,
 } from "./registry/console-catalog.ts";
+import {
+  RegistryError,
+  type ResolvedConfiguration,
+} from "./registry/registry.ts";
 import { beginTelegramLogin, verifyTelegramLogin } from "./telegram-oidc.ts";
 
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const uuidPattern = "^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$";
+const uuid = new RegExp(uuidPattern);
 const token = () => randomBytes(32).toString("base64url");
 const digest = (secret: string) =>
   createHash("sha256").update(secret).digest("hex");
 const csrfFor = (secret: string) => digest(`console-csrf:${secret}`);
+
+function draftDto(
+  snapshot: {
+    revision: number;
+    configuration: ResolvedConfiguration;
+  } | null,
+) {
+  if (!snapshot) return { revision: 0, projectType: null, configuration: null };
+  const {
+    configSchemaVersion,
+    projectType,
+    templateRef,
+    coreRef,
+    rendererRef,
+    moduleRefs,
+    themeRef,
+    settingsSchemaVersions,
+    settings,
+  } = snapshot.configuration;
+  return {
+    revision: snapshot.revision,
+    projectType,
+    configuration: {
+      configSchemaVersion,
+      templateRef,
+      coreRef,
+      rendererRef,
+      moduleRefs,
+      themeRef,
+      settingsSchemaVersions,
+      settings,
+    },
+  };
+}
 const nameSchema = {
   type: "string",
   minLength: 1,
@@ -80,6 +124,7 @@ export async function registerConsole(
   oidc: Configuration,
   store: ConsoleAuthStore,
   tenancy: ReturnType<typeof createTenancy>,
+  forge: ReturnType<typeof createForgeStorage>,
 ) {
   await app.register(cookie, { hook: "onRequest" });
   await app.register(rateLimit, { global: false });
@@ -300,6 +345,66 @@ export async function registerConsole(
       if (actor) return tenancy.listProjects(actor.userId);
     },
   );
+
+  app.route<{ Params: { projectId: string }; Body: unknown }>({
+    method: ["GET", "PUT"],
+    url: "/api/console/projects/:projectId/draft",
+    exposeHeadRoute: false,
+    bodyLimit: 32 * 1024,
+    async handler(request, reply) {
+      const write = request.method === "PUT";
+      const session = await principal(request, reply, write);
+      if (!session) return;
+      const invalid = (code: string, fieldPath: string) =>
+        reply.code(422).send({ code, fieldPath, correlationId: request.id });
+      const { projectId } = request.params;
+      if (!uuid.test(projectId))
+        return invalid("INVALID_PROJECT_ID", "/projectId");
+      const actor = { kind: "console" as const, userId: session.userId };
+      try {
+        const scope = await tenancy.resolveOwnedProjectScope(
+          actor.userId,
+          projectId,
+        );
+        if (!write) return draftDto(await forge.readDraft(actor, scope));
+
+        const body = request.body;
+        if (
+          typeof body !== "object" ||
+          body === null ||
+          Array.isArray(body) ||
+          !("expectedRevision" in body) ||
+          !("selection" in body) ||
+          Object.keys(body).length !== 2
+        ) {
+          return invalid("INVALID_DRAFT_REQUEST", "/");
+        }
+        const { expectedRevision, selection } = body;
+        if (
+          typeof expectedRevision !== "number" ||
+          !Number.isInteger(expectedRevision) ||
+          expectedRevision < 0 ||
+          expectedRevision > maxDraftRevision
+        ) {
+          return invalid("INVALID_REVISION", "/expectedRevision");
+        }
+        return draftDto(
+          await forge.saveDraft(actor, scope, expectedRevision, selection),
+        );
+      } catch (error) {
+        if (error instanceof TenantAccessError)
+          return reply.code(404).send({ error: "not_found" });
+        if (error instanceof DraftConflictError)
+          return reply.code(409).send({
+            code: "DRAFT_REVISION_CONFLICT",
+            correlationId: request.id,
+          });
+        if (error instanceof RegistryError)
+          return invalid(error.code, error.path);
+        throw error;
+      }
+    },
+  });
 
   app.post("/auth/logout", async (request, reply) => {
     const actor = await principal(request, reply, true);
