@@ -422,3 +422,4 @@ export function createRegistry(
 }
 
 export const registry = createRegistry();
+export type ResolvedConfiguration = ReturnType<typeof registry.resolve>;

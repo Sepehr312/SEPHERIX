@@ -134,7 +134,7 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
       SELECT relname, relrowsecurity, relforcerowsecurity, pg_get_userbyid(relowner) AS owner
       FROM pg_class WHERE relnamespace = 'sepherix'::regnamespace AND relkind = 'r'
       ORDER BY relname`);
-      assert.equal(tables.rowCount, 13);
+      assert.equal(tables.rowCount, 14);
       for (const row of tables.rows) {
         const protectedTable = [
           "users",
@@ -145,6 +145,7 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
           "project_staff_assignments",
           "rbac_audit_events",
           "staff_invitations",
+          "forge_draft_revisions",
         ].includes(row.relname);
         assert.equal(row.owner, "sepherix_migrator");
         assert.equal(row.relrowsecurity, protectedTable);
@@ -159,6 +160,8 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
           "assignment_migration",
           "audit_insert",
           "audit_read",
+          "forge_draft_migration",
+          "forge_draft_owner_read",
           "invitation_migration",
           "membership_migration",
           "membership_self",
