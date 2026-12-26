@@ -2,3 +2,5 @@ packages:
   - apps/*
 onlyBuiltDependencies:
   - esbuild
+overrides:
+  "@esbuild-kit/core-utils@3.3.2>esbuild": 0.25.12
