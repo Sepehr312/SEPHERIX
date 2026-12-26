@@ -78,8 +78,8 @@ export function ConsoleHome({ projects, canCreateFirstProject }: HomeProps) {
       <a className="home-template home-glass" href="/console/templates">
         <img className="home-store-art" src={store} alt="" />
         <div>
-          <h2>فروشگاه ترکیبی تلگرام</h2>
-          <p>فروش محصولات فیزیکی، دیجیتال و ارائه خدمات در تلگرام.</p>
+          <h2>قالب‌های فروشگاه تلگرام</h2>
+          <p>برای هر پروژه یک نوع فروشگاه انتخاب کنید.</p>
           <StoreCategories />
         </div>
       </a>
