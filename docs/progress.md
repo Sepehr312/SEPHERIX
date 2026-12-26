@@ -378,3 +378,36 @@
 - پس از رفع اعلان تکراری `Uint8Array` در تست، `lint`، `typecheck`، `build` و `test` (۵ آزمون واحد) با خروجی صفر اجرا شدند. پیش‌نمایش پنجره‌ای Edge با دادهٔ مصنوعی باز شد و هر دو کنترل ساخت، بستن با Escape و تغییر تم آزموده شدند. Console روی `http://127.0.0.1:5173/console` و readiness API پاسخ ۲۰۰ دادند. دستگاه فیزیکی و Telegram WebView در دسترس این اجرا نبودند.
 - بررسی انتشار شامل metadata تاریخچه، مسیرهای env و الگوهای شناخته‌شدهٔ کلید و توکن در تاریخچه و diff بود. یافتهٔ تازه‌ای در اسکن انتشار ثبت نشد. `pnpm audit --prod` برای Fastify موجود ۴ هشدار متوسط و ۵ هشدار شدید گزارش کرد. اسکن وابستگی خروجی ۱ داشت. lockfile و Backend در این اصلاحات تغییری ندارند.
 - تحویل روی شاخهٔ `phase/02-b-3` و PR شمارهٔ ۹ است. تطبیق SHA و وضعیت CI پس از Push بررسی می‌شوند. مرحلهٔ بعد تصمیم سپهر دربارهٔ Merge است.
+
+## ۲۰۲۶-۱۲-۲۶ | Phase 02.B.3 — اصلاح یافته‌های ممیزی وابستگی تولید
+
+- مبنای بررسی `77ff6d6` در PR شمارهٔ ۹ بود. در `pnpm audit --prod`، هر ۹ گزارش اولیه به وابستگی مستقیم `apps/api → fastify@5.7.4` مربوط بود. ممیزی پس از نصب کاندیدای `5.12.5` یک مورد کم‌شدت دیگر در همان وابستگی گزارش کرد. جدول نسخهٔ اصلاح‌شده را طبق اطلاعیه‌های رسمی Fastify نشان می‌دهد.
+
+| اطلاعیهٔ رسمی                                                                                     | CVE             | شدت            | نخستین نسخهٔ اصلاح‌شده |
+| ------------------------------------------------------------------------------------------------- | --------------- | -------------- | ---------------------- |
+| [GHSA-573f-x89g-hqp9](https://github.com/fastify/fastify/security/advisories/GHSA-573f-x89g-hqp9) | CVE-2026-3419   | متوسط          | 5.8.1                  |
+| [GHSA-444r-cwp2-x5xf](https://github.com/fastify/fastify/security/advisories/GHSA-444r-cwp2-x5xf) | CVE-2026-3635   | متوسط          | 5.8.3                  |
+| [GHSA-247c-9743-5963](https://github.com/fastify/fastify/security/advisories/GHSA-247c-9743-5963) | CVE-2026-33806  | شدید           | 5.8.5                  |
+| [GHSA-w2qp-rph6-63g4](https://github.com/fastify/fastify/security/advisories/GHSA-w2qp-rph6-63g4) | CVE-2026-18504  | متوسط          | 5.12.1                 |
+| [GHSA-667r-xxjv-c9mm](https://github.com/fastify/fastify/security/advisories/GHSA-667r-xxjv-c9mm) | CVE-2026-84504  | شدید           | 5.12.2                 |
+| [GHSA-p68q-wchp-6fh7](https://github.com/fastify/fastify/security/advisories/GHSA-p68q-wchp-6fh7) | CVE-2026-76169  | شدید           | 5.12.2                 |
+| [GHSA-hwr6-493r-vm6h](https://github.com/fastify/fastify/security/advisories/GHSA-hwr6-493r-vm6h) | CVE-2026-84469  | شدید           | 5.12.2                 |
+| [GHSA-9q9j-q6p8-xq58](https://github.com/fastify/fastify/security/advisories/GHSA-9q9j-q6p8-xq58) | CVE-2026-84428  | شدید           | 5.12.2                 |
+| [GHSA-4mh8-r7rc-xpvc](https://github.com/fastify/fastify/security/advisories/GHSA-4mh8-r7rc-xpvc) | CVE-2026-92081  | متوسط          | 5.12.5                 |
+| [GHSA-389g-gv7q-r4x8](https://github.com/fastify/fastify/security/advisories/GHSA-389g-gv7q-r4x8) | CVE-2026-107832 | کم، در کاندیدا | 5.12.6                 |
+
+- نسخهٔ نهایی `5.12.6` از همان شاخهٔ اصلی ۵ با `pnpm --filter @sepherix/api add fastify@5.12.6 --save-exact` ثبت شد. تغییرات به `apps/api/package.json`، lockfile و این گزارش محدود شد. Fastify از نسخهٔ از قبل موجود `fast-json-stringify@7.4.2` استفاده می‌کند و ورودی بی‌استفادهٔ ۶ حذف شد. نسخه‌های افزونه‌های Cookie و Rate Limit ثابت ماندند. [انتشار رسمی Fastify 5.12.6](https://github.com/fastify/fastify/releases/tag/v5.12.6)
+
+### اعتبارسنجی اولیه
+
+- کاندیدای `5.12.5` به دلیل یافتهٔ کم‌شدت رد شد. آزمون مرورگری احراز هویت آن کاندیدا هم در بارگذاری اولیهٔ Vite به timeout رسید. برای نسخهٔ نهایی آزمون‌ها به‌ترتیب اجرا شدند و پس از اجرای تست مستقل Console، سناریوی مرورگری احراز هویت با همان timeout گذشت.
+- با Node 26 و pnpm 10.32.1، نصب `--frozen-lockfile`، `audit --prod`، `lint`، `typecheck`، `build` و `test` (۵ مورد) خروجی صفر داشتند. `test:console` در Edge، ۷۰ ترکیب نما، ۱۰ ترکیب پنل و ۱۶ اسکن axe را گذراند. نام فایل‌های محتوایی JS و CSS خروجی Console با ساخت فاز قبل برابر بود.
+- در PostgreSQL 17.7 ایزوله با migration و نقش‌های جدا، `test:integration` (۱)، `test:tenancy` (۹) و `test:auth` (۱۰، شامل Edge و OIDC مصنوعی) با خروجی صفر و بدون skip گذشتند. قطع پاسخ bootstrap در آزمون retry عمدی بود.
+
+### DOUBLE CHECK — PASS در محدودهٔ ممیزی تولید
+
+- نسخهٔ نصب‌شده، تغییرات lockfile و فهرست فایل‌ها با اطلاعیه‌ها و محدودهٔ کار دوباره تطبیق داده شد. اسکن JSON هیچ advisory یا مورد muted نشان نداد. اسکن الگوهای شناخته‌شدهٔ توکن و کلید، مسیرهای env و metadata تاریخچه و تغییرات مانع انتشار تازه‌ای نشان نداد.
+- در یک PostgreSQL تازه، readiness (۱)، جداسازی Tenant (۹) و احراز هویت (۱۰، این بار با Chrome) بدون skip دوباره گذشتند. `lint`، `typecheck`، `build`، `test` (۵) و `audit --prod` نیز مجدداً خروجی صفر داشتند.
+- هشدار اجرایی `FSTDEP023` برای گزینهٔ `disableRequestLogging` ثبت شد. این گزینه در Fastify 5 هنوز کار می‌کند و جایگزینی آن در محدودهٔ ممیزی تولید نبود. پذیرش با Telegram واقعی مطابق D-003 در Phase 03 است.
+- برای تکرار محلی، `pnpm install --frozen-lockfile` و فرمان‌های بالا را اجرا کنید. آزمون‌های پایگاه داده با نقش‌ها و migration مطابق `.github/workflows/ci.yml` و یک پایگاه `sepherix_test_*` اجرا می‌شوند. در PowerShell می‌توان از `npm.cmd exec --yes --package=pnpm@10.32.1 -- pnpm` و برای آزمون مرورگری احراز هویت از `SEPHERIX_BROWSER_AUTH=1` همراه مرورگر نصب‌شده استفاده کرد.
+- نقطهٔ تحویل، انتشار روی همان PR شمارهٔ ۹ و بررسی CI روی SHA منتشرشده است. Merge و آغاز فاز بعدی در انتظار تصمیم سپهر است.
