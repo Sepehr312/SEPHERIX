@@ -9,28 +9,29 @@ import {
   Box,
   Folder,
   House,
-  LayoutGrid,
+  LogOut,
+  Monitor,
+  Send,
   Moon,
   Sun,
   SquarePlus,
-  Plus,
-  ShoppingBag,
   User,
 } from "lucide-react";
-import { ConsoleHome } from "./home";
+import { ConsoleHome, StoreCategories } from "./home";
+import store from "./assets/telegram-store.png";
 import brandCarbon from "./assets/sepherix-mark.png";
 import brandWhite from "./assets/sepherix-mark-white.png";
 import { Landing } from "./landing";
 import { useTelegramTheme } from "./telegram-theme";
 import {
   BottomNavigation,
+  BottomSheet,
   EmptyState,
   ErrorState,
   GlassCard,
   PrimaryButton,
   SearchInput,
   SecondaryButton,
-  Select,
   TextInput,
 } from "./ui/components";
 import "./landing.css";
@@ -65,17 +66,14 @@ function selectedTheme(): Theme {
 }
 
 export function Console() {
-  const [palette] = useState(() => {
+  const [launchedInTelegram] = useState(() => {
     if (new URLSearchParams(location.hash.slice(1)).has("tgWebAppVersion"))
       sessionStorage.setItem("sepherix-palette", "telegram");
-    return sessionStorage.getItem("sepherix-palette") === "telegram"
-      ? "telegram"
-      : "web";
+    return sessionStorage.getItem("sepherix-palette") === "telegram";
   });
-  const [theme, setTheme] = useState(() =>
-    palette === "telegram" ? "auto" : selectedTheme(),
-  );
-  const telegramTheme = useTelegramTheme(palette === "telegram");
+  const [theme, setTheme] = useState(selectedTheme);
+  const [createSheet, setCreateSheet] = useState(false);
+  const telegramTheme = useTelegramTheme(launchedInTelegram);
   const displayTheme = theme === "auto" ? (telegramTheme ?? theme) : theme;
   const [state, setState] = useState<State>({ kind: "loading" });
   const [path, setPath] = useState(window.location.pathname.replace(/\/$/, ""));
@@ -169,6 +167,7 @@ export function Console() {
       if (document.visibilityState === "visible" && !writes.current) check();
     }
     function pop() {
+      setCreateSheet(false);
       setPath(window.location.pathname.replace(/\/$/, ""));
       setSelected(undefined);
       setSearch("");
@@ -195,6 +194,7 @@ export function Console() {
   function clearPrivate() {
     pending.current = null;
     account.current = null;
+    setCreateSheet(false);
     setSelected(undefined);
     setSearch("");
   }
@@ -225,6 +225,7 @@ export function Console() {
     if (link.pathname === path && link.search === location.search) return;
     history.pushState(null, "", link.pathname + link.search);
     setPath(link.pathname);
+    setCreateSheet(false);
     setSearch("");
     setMutationError("");
     setSelected(link.dataset.continue ? first?.projectId : undefined);
@@ -323,7 +324,6 @@ export function Console() {
   const draftsOnly =
     view === "projects" &&
     new URLSearchParams(location.search).get("status") === "draft";
-  const isHome = state.kind === "ready" && view === "home";
   const visible =
     state.kind === "ready"
       ? state.projects.filter(
@@ -338,17 +338,58 @@ export function Console() {
     </a>
   );
 
+  const brand = (
+    <>
+      <img src={brandCarbon} width="350" height="75" alt="SEPHERIX" />
+      <img
+        className="home-brand-white"
+        src={brandWhite}
+        width="350"
+        height="75"
+        alt="SEPHERIX"
+      />
+    </>
+  );
+
+  function draftForm(session: Session) {
+    return (
+      <form
+        className="console-feature"
+        onSubmit={(event) => createProject(event, session)}
+      >
+        <TextInput
+          name="tenantName"
+          label="نام کسب‌وکار"
+          required
+          maxLength={120}
+          readOnly={busy || !!pending.current}
+          defaultValue={pending.current?.draft.tenantName}
+        />
+        <TextInput
+          name="projectName"
+          label="نام پروژه"
+          required
+          maxLength={120}
+          readOnly={busy || !!pending.current}
+          defaultValue={pending.current?.draft.projectName}
+        />
+        <PrimaryButton type="submit" loading={busy}>
+          {pending.current ? "تلاش مجدد" : "ایجاد پیش‌نویس"}
+        </PrimaryButton>
+        {mutationError && <p role="alert">{mutationError}</p>}
+      </form>
+    );
+  }
+
   return (
     <div
       ref={surface}
       onClick={navigate}
-      className={
-        isHome ? "ds console-landing console-home" : "ds console-landing"
-      }
-      data-palette={palette}
+      className="ds console-landing console-home"
+      data-palette="telegram"
       data-theme={displayTheme}
     >
-      {isHome ? (
+      {state.kind === "ready" && (
         <header className="console-landing-header">
           <button
             type="button"
@@ -366,43 +407,19 @@ export function Console() {
             <Moon className="home-moon" aria-hidden="true" />
           </button>
           <a href="/console" className="home-brand" aria-label="SEPHERIX">
-            <img src={brandCarbon} width="350" height="75" alt="" />
-            <img
-              className="home-brand-white"
-              src={brandWhite}
-              width="350"
-              height="75"
-              alt=""
-            />
+            {brand}
           </a>
           <a className="home-account" href="/console/account" aria-label="حساب">
             <User aria-hidden="true" />
           </a>
         </header>
-      ) : (
-        <header className="console-landing-header">
-          <a href="/console" className="console-wordmark">
-            <bdi lang="en">SEPHERIX</bdi>
-          </a>
-          <div className="console-header-actions">
-            {state.kind === "ready" && (
-              <a className="ds-button ds-secondary" href="/console/account">
-                حساب
-              </a>
-            )}
-            <Select
-              label="ظاهر"
-              value={theme}
-              onChange={(event) => changeTheme(event.currentTarget.value)}
-            >
-              <option value="auto">خودکار</option>
-              <option value="light">روز</option>
-              <option value="dark">شب</option>
-            </Select>
-          </div>
-        </header>
       )}
-      {state.kind === "landing" && <Landing available={state.available} />}
+      {state.kind === "landing" && (
+        <Landing
+          available={state.available}
+          brand={<div className="home-brand">{brand}</div>}
+        />
+      )}
       {state.kind === "loading" && (
         <main className="console-content">
           <p role="status">در حال بررسی نشست و پروژه‌ها…</p>
@@ -438,6 +455,7 @@ export function Console() {
             {view === "projects" && (
               <>
                 <h1>{draftsOnly ? "پیش‌نویس‌ها" : "پروژه‌های من"}</h1>
+                <p>مدیریت و ادامهٔ ساخت پروژه‌ها</p>
                 {draftsOnly && <a href="/console/projects">همهٔ پروژه‌ها</a>}
                 {state.projects.length > 0 && (
                   <SearchInput
@@ -468,25 +486,27 @@ export function Console() {
                 )}
                 {visible.map((project) => (
                   <GlassCard
-                    className="console-project-row"
+                    className="console-project-row home-glass"
                     key={project.projectId}
                   >
                     <div>
-                      <h2>{project.name}</h2>
+                      <h2>
+                        <Folder aria-hidden="true" /> <bdi>{project.name}</bdi>
+                      </h2>
                       <p>
                         {project.status === "draft"
                           ? "پیش‌نویس"
                           : "پروژهٔ تخصیص‌یافته"}
                       </p>
                     </div>
-                    <SecondaryButton
+                    <PrimaryButton
                       onClick={() => {
                         setSelected(project.projectId);
                         retry();
                       }}
                     >
-                      ادامهٔ پروژه
-                    </SecondaryButton>
+                      ادامه ساخت
+                    </PrimaryButton>
                   </GlassCard>
                 ))}
                 {current && (
@@ -503,33 +523,16 @@ export function Console() {
             {view === "create" && (
               <>
                 <h1>ساخت پروژه</h1>
-                <GlassCard>
+                <p>ایجاد پیش‌نویس فروشگاه تلگرامی</p>
+                <GlassCard className="console-feature home-glass">
+                  <div className="console-platform home-glass">
+                    <span className="telegram-symbol">
+                      <Send aria-hidden="true" />
+                    </span>{" "}
+                    تلگرام
+                  </div>
                   {state.canCreateFirstProject ? (
-                    <form
-                      className="console-feature"
-                      onSubmit={(event) => createProject(event, state.session)}
-                    >
-                      <TextInput
-                        name="tenantName"
-                        label="نام فروشگاه"
-                        required
-                        maxLength={120}
-                        readOnly={busy || !!pending.current}
-                        defaultValue={pending.current?.draft.tenantName}
-                      />
-                      <TextInput
-                        name="projectName"
-                        label="نام پروژه"
-                        required
-                        maxLength={120}
-                        readOnly={busy || !!pending.current}
-                        defaultValue={pending.current?.draft.projectName}
-                      />
-                      <PrimaryButton type="submit" loading={busy}>
-                        {pending.current ? "تلاش مجدد" : "ساخت اولین پروژه"}
-                      </PrimaryButton>
-                      {mutationError && <p role="alert">{mutationError}</p>}
-                    </form>
+                    draftForm(state.session)
                   ) : (
                     <p>ساخت پروژه در این حساب در دسترس نیست.</p>
                   )}
@@ -539,23 +542,83 @@ export function Console() {
             {view === "templates" && (
               <>
                 <h1>قالب‌ها</h1>
-                <GlassCard className="console-feature">
-                  <ShoppingBag aria-hidden="true" />
-                  <h2>فروشگاه ترکیبی تلگرام</h2>
-                  <p>یک قالب با بخش‌های کالای فیزیکی، محصول دیجیتال و خدمات.</p>
-                  <p>انتخاب و شخصی‌سازی قالب هنوز در دسترس نیست.</p>
+                <p>قالب فروشگاه برای ساخت سریع پروژه</p>
+                <GlassCard className="console-feature home-glass">
+                  <div className="console-template-intro">
+                    <img className="home-store-art" src={store} alt="" />
+                    <div>
+                      <h2>فروشگاه ترکیبی تلگرام</h2>
+                      <p>
+                        فروش محصولات فیزیکی، دیجیتال و ارائهٔ خدمات در تلگرام.
+                      </p>
+                    </div>
+                  </div>
+                  <StoreCategories />
+                  {state.canCreateFirstProject ? (
+                    <PrimaryButton onClick={() => setCreateSheet(true)}>
+                      انتخاب قالب
+                    </PrimaryButton>
+                  ) : (
+                    <p>ساخت پروژه در این حساب در دسترس نیست.</p>
+                  )}
                 </GlassCard>
+                {state.canCreateFirstProject && (
+                  <BottomSheet
+                    open={createSheet}
+                    title="ساخت پروژه"
+                    onClose={() => {
+                      setCreateSheet(false);
+                      setMutationError("");
+                    }}
+                  >
+                    {draftForm(state.session)}
+                  </BottomSheet>
+                )}
               </>
             )}
             {view === "account" && (
               <>
-                <h1>حساب</h1>
-                <GlassCard className="console-feature">
-                  <SecondaryButton onClick={() => void mutate(state.session)}>
-                    خروج از این نشست
-                  </SecondaryButton>
-                  {mutationError && <p role="alert">{mutationError}</p>}
+                <h1>حساب کاربری</h1>
+                <p>مدیریت حساب و تنظیمات برنامه</p>
+                <GlassCard className="console-profile home-glass">
+                  <User aria-hidden="true" />
+                  <dl>
+                    <dt>شناسهٔ حساب</dt>
+                    <dd>
+                      <bdi dir="ltr">{state.session.userId}</bdi>
+                    </dd>
+                  </dl>
                 </GlassCard>
+                <GlassCard className="home-glass">
+                  <fieldset>
+                    <legend>ظاهر برنامه</legend>
+                    <div className="console-theme-options">
+                      {(
+                        [
+                          ["light", "روز", Sun],
+                          ["dark", "شب", Moon],
+                          ["auto", "خودکار", Monitor],
+                        ] as const
+                      ).map(([value, label, Icon]) => (
+                        <label key={value}>
+                          <input
+                            type="radio"
+                            name="console-theme"
+                            value={value}
+                            checked={theme === value}
+                            onChange={() => changeTheme(value)}
+                          />
+                          <Icon aria-hidden="true" />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                </GlassCard>
+                <SecondaryButton onClick={() => void mutate(state.session)}>
+                  <LogOut aria-hidden="true" /> خروج از این نشست
+                </SecondaryButton>
+                {mutationError && <p role="alert">{mutationError}</p>}
               </>
             )}
           </main>
@@ -571,22 +634,14 @@ export function Console() {
               {
                 href: "/console/templates",
                 label: "قالب‌ها",
-                icon: isHome ? (
-                  <Box aria-hidden="true" />
-                ) : (
-                  <LayoutGrid aria-hidden="true" />
-                ),
-                current: view === "templates",
+                icon: <Box aria-hidden="true" />,
+                current: view === "templates" && !createSheet,
               },
               {
                 href: "/console/create",
                 label: "ساخت",
-                icon: isHome ? (
-                  <SquarePlus aria-hidden="true" />
-                ) : (
-                  <Plus aria-hidden="true" />
-                ),
-                current: view === "create",
+                icon: <SquarePlus aria-hidden="true" />,
+                current: view === "create" || createSheet,
               },
               {
                 href: "/console/projects",

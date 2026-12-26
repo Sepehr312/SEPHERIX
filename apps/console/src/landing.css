@@ -15,19 +15,6 @@
   margin-inline: auto;
 }
 
-.console-landing-header {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.console-header-actions {
-  display: flex;
-  align-items: end;
-  gap: 0.5rem;
-}
-
 .console-content {
   display: grid;
   align-content: start;
@@ -53,16 +40,6 @@
   display: grid;
   align-content: start;
   gap: 0.75rem;
-}
-
-.console-feature,
-.console-project-row {
-  justify-items: start;
-}
-
-.console-feature form,
-.console-feature .ds-field {
-  inline-size: min(100%, 26rem);
 }
 
 .console-landing .ds-bottom-nav {
@@ -93,59 +70,205 @@
   background: var(--ds-tint);
 }
 
-.console-wordmark {
+.console-home .ds-primary,
+.console-home .ds-primary:enabled:hover {
+  min-block-size: 3.25rem;
+  color: var(--ds-primary-ink);
+  background: var(--ds-primary-fill);
+  font-weight: 800;
+  box-shadow:
+    inset 0 0 8px var(--home-shine),
+    0 4px 9px var(--home-shadow);
+}
+
+.console-home .ds-primary:enabled:active {
+  box-shadow: inset 0 0 0 2px var(--ds-line);
+}
+
+.console-home .console-content > h1 + p {
+  margin-block-start: -0.75rem;
+}
+
+.console-template-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 33%) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.console-feature .home-categories li {
+  min-block-size: 3.75rem;
+  padding: 0.55rem 0.15rem;
+}
+
+.console-platform,
+.console-project-row h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.console-platform {
+  border-radius: var(--ds-control-radius);
+  padding: 0.55rem;
   font-weight: 750;
-  font-size: clamp(1.05rem, 3vw, 1.5rem);
-  letter-spacing: 0.075em;
+}
+
+.telegram-symbol,
+.console-profile > svg {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  background: var(--home-active);
+  border: 1px solid var(--home-edge);
+}
+
+.telegram-symbol {
+  color: #162c47;
+  background: var(--ds-brand-core);
+}
+
+.console-profile {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.75rem;
+}
+
+.console-profile > svg {
+  inline-size: 4.25rem;
+  block-size: 4.25rem;
+  padding: 1rem;
+}
+
+.console-profile dt,
+.console-home legend {
+  font-weight: 750;
+}
+
+.console-theme-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  margin-block-start: 0.5rem;
+}
+
+.console-theme-options label {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  padding: 0.6rem 0.15rem;
+  min-block-size: var(--ds-target);
+  cursor: pointer;
+  border: 1px solid var(--ds-line);
+  border-radius: var(--ds-control-radius);
+  background: var(--home-shine);
+}
+
+.console-theme-options input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.console-theme-options label:has(:checked) {
+  background: var(--home-active);
+  color: var(--home-active-ink);
+}
+
+.console-theme-options label:has(:focus-visible) {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
 }
 
 .console-landing-grid {
   display: grid;
+  justify-items: center;
   align-self: start;
-  gap: 1rem;
+  text-align: center;
+  max-inline-size: 25rem;
+  margin-block-start: clamp(2rem, 10vh, 5rem);
+  gap: 0.75rem;
 }
 
-.console-entry,
-.console-product {
-  display: grid;
-  align-content: center;
-  justify-items: start;
-  gap: 0.85rem;
-  padding: clamp(1.375rem, 5vw, 3rem);
+.console-landing-grid .home-brand img {
+  inline-size: 11rem;
 }
 
-.console-entry h1 {
-  max-inline-size: 15ch;
-  font-size: clamp(1.75rem, 5vw, 2.75rem);
+.console-login-art {
+  inline-size: min(63%, 13rem);
+  margin-block: 0.65rem;
+}
+
+.console-landing-grid h1 {
+  font-size: 2rem;
   font-weight: 800;
-  line-height: 1.3;
 }
 
-.console-product h2 {
-  font-size: 1.25rem;
-  font-weight: 750;
+.console-landing-grid form,
+.console-landing-grid .ds-button {
+  inline-size: 100%;
 }
 
-.console-entry form {
-  margin-block-start: 0.5rem;
+.console-landing-grid form {
+  margin-block-start: 1rem;
 }
 
-.console-entry-icon {
-  display: grid;
-  inline-size: 3rem;
-  aspect-ratio: 1;
-  place-items: center;
-  border: 1px solid currentColor;
-  border-radius: 0.9rem;
+.console-home .ds-sheet {
+  background: linear-gradient(155deg, var(--ds-base), var(--ds-tint));
+  border-color: var(--home-edge);
+  inset-block-end: calc(5.5rem + env(safe-area-inset-bottom));
+  max-block-size: calc(
+    100dvh - 6.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
+  border-radius: var(--ds-radius);
 }
 
-@media (min-width: 48rem) {
-  .console-landing-grid {
-    grid-template-columns: 3fr 2fr;
-  }
+.console-home .ds-sheet::before {
+  content: "";
+  display: block;
+  inline-size: 2.5rem;
+  block-size: 0.25rem;
+  border-radius: 1rem;
+  margin: 0 auto 0.75rem;
+  background: var(--ds-line);
+}
 
-  .console-project-row {
-    grid-template-columns: 1fr auto;
-    align-items: center;
-  }
+.console-home .ds-sheet::backdrop {
+  background: rgb(10 31 65 / 16%);
+  clip-path: inset(0 0 calc(5.5rem + env(safe-area-inset-bottom)));
+  backdrop-filter: blur(3px);
+}
+
+.console-home .ds-input,
+.console-home .ds-secondary {
+  background: color-mix(in srgb, var(--ds-base) 58%, var(--ds-tint));
+}
+
+.console-home .ds-secondary:hover {
+  background: var(--ds-tint);
+}
+
+.console-home .ds-dialog-heading {
+  position: relative;
+  min-block-size: var(--ds-target);
+  justify-content: center;
+  margin-block-end: 0.6rem;
+  padding-inline: var(--ds-target);
+  text-align: center;
+}
+
+.console-home .ds-dialog-heading h2 {
+  font-size: 1.35rem;
+}
+
+.console-home .ds-dialog-heading button {
+  position: absolute;
+  inset-inline-end: 0;
+  border-radius: 50%;
 }

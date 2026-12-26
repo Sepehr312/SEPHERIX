@@ -106,9 +106,9 @@ export async function runBrowserAuth({ origin, startApi, issue }) {
     );
 
     await page.getByRole("link", { name: "ساخت اولین پروژه" }).click();
-    await page.getByLabel("نام فروشگاه").fill("فروشگاه آزمایشی");
+    await page.getByLabel("نام کسب‌وکار").fill("فروشگاه آزمایشی");
     await page.getByLabel("نام پروژه").fill("پروژهٔ بازیابی مرورگر");
-    await page.getByRole("button", { name: "ساخت اولین پروژه" }).click();
+    await page.getByRole("button", { name: "ایجاد پیش‌نویس" }).click();
     try {
       await page.getByRole("alert").waitFor();
     } catch (error) {

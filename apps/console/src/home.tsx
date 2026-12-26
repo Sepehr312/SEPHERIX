@@ -95,16 +95,22 @@ export function ConsoleHome({ projects, canCreateFirstProject }: HomeProps) {
         <div>
           <h2>فروشگاه ترکیبی تلگرام</h2>
           <p>فروش محصولات فیزیکی، دیجیتال و ارائه خدمات در تلگرام.</p>
-          <ul className="home-categories">
-            {categories.map(({ label, Icon }) => (
-              <li key={label}>
-                <Icon aria-hidden="true" />
-                {label}
-              </li>
-            ))}
-          </ul>
+          <StoreCategories />
         </div>
       </a>
     </>
+  );
+}
+
+export function StoreCategories() {
+  return (
+    <ul className="home-categories">
+      {categories.map(({ label, Icon }) => (
+        <li key={label}>
+          <Icon aria-hidden="true" />
+          {label}
+        </li>
+      ))}
+    </ul>
   );
 }

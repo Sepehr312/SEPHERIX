@@ -31,6 +31,11 @@
   --ds-light-tint: #c1d5ed;
   --ds-dark-base: #101925;
   --ds-dark-tint: #263d58;
+  --ds-brand-core: #2aabee;
+  --ds-primary-light-fill: linear-gradient(155deg, #b5d4f1, #90b9e0);
+  --ds-primary-light-ink: #162c47;
+  --ds-primary-dark-fill: linear-gradient(155deg, #28476a, #345c89);
+  --ds-primary-dark-ink: #f1f6ff;
 }
 
 .ds [data-palette="web"],
@@ -68,6 +73,8 @@
 .ds,
 .ds [data-theme="light"] {
   color-scheme: light;
+  --ds-primary-fill: var(--ds-primary-light-fill);
+  --ds-primary-ink: var(--ds-primary-light-ink);
   --ds-base: var(--ds-light-base);
   --ds-tint: var(--ds-light-tint);
   --ds-ink: #1b2533;
@@ -81,6 +88,8 @@
 .ds[data-theme="dark"],
 .ds [data-theme="dark"] {
   color-scheme: dark;
+  --ds-primary-fill: var(--ds-primary-dark-fill);
+  --ds-primary-ink: var(--ds-primary-dark-ink);
   --ds-base: var(--ds-dark-base);
   --ds-tint: var(--ds-dark-tint);
   --ds-ink: #edf1f7;
@@ -94,6 +103,8 @@
 @media (prefers-color-scheme: dark) {
   .ds[data-theme="auto"] {
     color-scheme: dark;
+    --ds-primary-fill: var(--ds-primary-dark-fill);
+    --ds-primary-ink: var(--ds-primary-dark-ink);
     --ds-base: var(--ds-dark-base);
     --ds-tint: var(--ds-dark-tint);
     --ds-ink: #edf1f7;

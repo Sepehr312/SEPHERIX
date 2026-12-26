@@ -1,4 +1,5 @@
 /* global document, getComputedStyle */
+import console from "node:console";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -22,6 +23,7 @@ try {
     hasTouch: true,
   });
   const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
   const project = {
     tenantId: "9d1c2095-665f-4d0a-86c0-dc0d224eca41",
     projectId: "a47c0a3f-7c35-4c75-9c52-815c8b876105",
@@ -78,29 +80,53 @@ try {
     await main.getByRole("heading", { level: 1 }).waitFor();
     for (const width of [320, 360, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 780 });
+      const safe = width === 320;
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", {
+        insets: safe
+          ? { top: 45, bottom: 34, left: 18, right: 18 }
+          : { top: 0, bottom: 0, left: 0, right: 0 },
+      });
       for (const theme of ["light", "dark"]) {
-        if (name.startsWith("home-")) {
-          const current = await page
-            .locator(".ds")
-            .evaluate((element) => getComputedStyle(element).colorScheme);
-          if (current !== theme)
+        const surface = page.locator(".ds");
+        if (name === "landing") {
+          await page.emulateMedia({ colorScheme: theme });
+          assert.equal(await page.getByRole("navigation").count(), 0);
+        } else {
+          const current = await surface.evaluate(
+            (element) => getComputedStyle(element).colorScheme,
+          );
+          if (current !== theme) {
             await page
               .getByRole("button", { name: "تغییر حالت روز و شب" })
-              .click();
+              .tap();
+          }
           assert.equal(
-            await page
-              .locator(".ds")
-              .evaluate((element) => getComputedStyle(element).colorScheme),
-            theme,
+            await page.getByRole("navigation").getByRole("link").count(),
+            5,
           );
-        } else {
-          await page.getByLabel("ظاهر").selectOption(theme);
+          const nav = await page.getByRole("navigation").boundingBox();
+          assert.ok(nav && nav.y + nav.height <= (safe ? 746 : 780));
+          for (const link of await page
+            .getByRole("navigation")
+            .getByRole("link")
+            .all()) {
+            const target = await link.boundingBox();
+            assert.ok(target && target.width >= 44 && target.height >= 44);
+          }
         }
+        assert.equal(
+          await surface.evaluate(
+            (element) => getComputedStyle(element).colorScheme,
+          ),
+          theme,
+        );
         const layout = await page.evaluate(() => ({
           width: document.documentElement.clientWidth,
           content: document.documentElement.scrollWidth,
           direction: document.documentElement.dir,
+          top: getComputedStyle(document.querySelector(".ds")).paddingTop,
         }));
+        if (safe) assert.equal(layout.top, "45px");
         assert.equal(layout.direction, "rtl");
         assert.equal(layout.content, layout.width, `${name} ${width} ${theme}`);
         if (width === 390) {
@@ -111,7 +137,7 @@ try {
             [],
             name,
           );
-          if (screenshotDir && name.startsWith("home-"))
+          if (screenshotDir)
             await page.screenshot({
               path: join(screenshotDir, `${name}-${theme}.png`),
             });
@@ -150,9 +176,55 @@ try {
     "حساب",
   ]);
   await page.getByRole("link", { name: "ساخت اولین پروژه" }).click();
-  await page.getByLabel("نام فروشگاه").fill("فروشگاه آزمایشی");
+
+  await checkLayout("create");
+  await navigation.getByRole("link", { name: "قالب‌ها" }).tap();
+  await checkLayout("templates");
+  const select = page.getByRole("button", { name: "انتخاب قالب" });
+  await select.tap();
+  const sheet = page.getByRole("dialog", { name: "ساخت پروژه" });
+  await sheet.waitFor();
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "hidden" });
+  assert.equal(
+    await select.evaluate((element) => element === document.activeElement),
+    true,
+  );
+  for (const theme of ["light", "dark"]) {
+    if (
+      (await page
+        .locator(".ds")
+        .evaluate((element) => getComputedStyle(element).colorScheme)) !== theme
+    ) {
+      await page.getByRole("button", { name: "تغییر حالت روز و شب" }).tap();
+    }
+    await select.tap();
+    await sheet.waitFor();
+    for (const width of [320, 360, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 780 });
+      const bounds = await sheet.boundingBox();
+      assert.ok(
+        bounds &&
+          bounds.x >= 0 &&
+          bounds.x + bounds.width <= width &&
+          bounds.y >= 0,
+      );
+    }
+    await page.setViewportSize({ width: 390, height: 780 });
+    assert.deepEqual(
+      (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id),
+      [],
+    );
+    if (screenshotDir)
+      await page.screenshot({
+        path: join(screenshotDir, `sheet-${theme}.png`),
+      });
+    await sheet.getByRole("button", { name: "بستن" }).tap();
+  }
+  await select.tap();
+  await page.getByLabel("نام کسب‌وکار").fill("فروشگاه آزمایشی");
   await page.getByLabel("نام پروژه").fill(project.name);
-  await page.getByRole("button", { name: "ساخت اولین پروژه" }).click();
+  await page.getByRole("button", { name: "ایجاد پیش‌نویس" }).click();
   await page.getByRole("alert").waitFor();
   await page.getByRole("button", { name: "تلاش مجدد" }).click();
   await page.waitForURL("**/console/projects");
@@ -162,7 +234,7 @@ try {
   await page.getByRole("searchbox").fill("نام ناموجود");
   await page.getByText("پروژه‌ای پیدا نشد").waitFor();
   await page.getByRole("searchbox").clear();
-  await page.getByRole("button", { name: "ادامهٔ پروژه" }).click();
+  await page.getByRole("button", { name: "ادامه ساخت" }).click();
   await page.getByText("ویرایش و شخصی‌سازی پروژه", { exact: false }).waitFor();
   await navigation.getByRole("link", { name: "خانه" }).click();
   await checkLayout("home-project");
@@ -185,12 +257,27 @@ try {
   assert.equal(await page.getByText(project.name).count(), 0);
   listStatus = 200;
   await page.goto(origin + "/console/account");
+
+  await checkLayout("account");
+  await page.getByText("browser-fixture").waitFor();
+  await page.getByRole("radio", { name: "روز" }).check();
+  await page.reload();
+  await page.getByRole("radio", { name: "روز" }).waitFor();
+  assert.equal(
+    await page.getByRole("radio", { name: "روز" }).isChecked(),
+    true,
+  );
+  await page.getByRole("radio", { name: "خودکار" }).check();
+  assert.equal(await page.locator(".ds").getAttribute("data-theme"), "dark");
   await page.getByRole("button", { name: "خروج از این نشست" }).click();
   await page.getByRole("button", { name: "ورود با تلگرام" }).waitFor();
   await page.goBack();
   await page.getByRole("button", { name: "ورود با تلگرام" }).waitFor();
   assert.equal(await page.getByText(project.name).count(), 0);
   assert.deepEqual(errors, []);
+  console.log(
+    "70 page layouts, 10 sheet layouts, 16 axe scans, touch, safe area and Console flows passed.",
+  );
 } finally {
   await browser?.close();
   await server.close();
