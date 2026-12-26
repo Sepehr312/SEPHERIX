@@ -2,6 +2,8 @@ import pg from "pg";
 import { createTenancy } from "./db/tenancy.ts";
 import { createConsoleAuthStore } from "./db/console-auth.ts";
 import { createForgeStorage } from "./db/forge.ts";
+import { createPreviewStorage } from "./db/preview.ts";
+import { registerPreview } from "./preview.ts";
 import { buildApp } from "./app.ts";
 import { readConfig } from "./config.ts";
 import { readAuthConfig } from "./auth-config.ts";
@@ -19,15 +21,25 @@ export function createRuntime(env: NodeJS.ProcessEnv, log = true) {
   const tenancy = createTenancy(pool);
   if (auth) {
     const oidc = createTelegramOidc(auth.clientId, auth.clientSecret);
+    const sessions = createConsoleAuthStore(pool);
+    const forge = createForgeStorage(pool);
+    const preview = createPreviewStorage(pool);
     app.register(async (scope) => {
-      await registerConsole(
-        scope,
-        auth,
-        oidc,
-        createConsoleAuthStore(pool),
-        tenancy,
-        createForgeStorage(pool),
-      );
+      await registerConsole(scope, auth, oidc, sessions, tenancy, forge);
+      registerPreview(scope, auth, preview, tenancy, forge, sessions.touch);
+    });
+    let cleanup: Promise<void> | undefined;
+    const timer = setInterval(() => {
+      cleanup ??= preview
+        .cleanup()
+        .catch(() => app.log.warn("Preview cleanup failed"))
+        .finally(() => {
+          cleanup = undefined;
+        });
+    }, 60_000).unref();
+    app.addHook("onClose", async () => {
+      clearInterval(timer);
+      await cleanup;
     });
   }
 

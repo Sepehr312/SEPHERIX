@@ -434,4 +434,12 @@ test("Registry hides retired releases from new selections and denies blocked rel
     () => current.resolve(selection("digital"), { purpose: "existing" }),
     "VERSION_UNAVAILABLE",
   );
+  assert.deepEqual(
+    current.resolve(selection("physical"), { purpose: "preview" }),
+    registry.resolve(selection("physical")),
+  );
+  rejects(
+    () => current.resolve(selection("digital"), { purpose: "preview" }),
+    "VERSION_BLOCKED",
+  );
 });

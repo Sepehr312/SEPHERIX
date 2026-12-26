@@ -71,6 +71,20 @@
       "when": 1798300078901,
       "tag": "0009_forge_draft_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798300078902,
+      "tag": "0010_preview_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798300078903,
+      "tag": "0011_preview_grant_access",
+      "breakpoints": true
     }
   ]
 }
