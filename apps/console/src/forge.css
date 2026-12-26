@@ -1,0 +1,39 @@
+.forge-stack {
+  display: grid;
+  gap: var(--ds-space-3, 0.75rem);
+  min-inline-size: 0;
+}
+
+.forge-stack fieldset {
+  min-inline-size: 0;
+}
+
+.forge-stack textarea,
+.forge-stack select {
+  display: block;
+  inline-size: 100%;
+  color: inherit;
+  background: var(--ds-base);
+  border: 1px solid var(--console-control-edge);
+  border-radius: 0.75rem;
+  padding: 0.6rem;
+}
+
+.forge-stack textarea {
+  min-block-size: 5rem;
+  resize: vertical;
+}
+
+.forge-stack summary {
+  cursor: pointer;
+  min-block-size: 2.75rem;
+  display: list-item;
+  align-content: center;
+}
+
+.forge-stack .forge-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+}

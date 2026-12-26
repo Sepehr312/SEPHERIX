@@ -110,6 +110,12 @@ export async function runBrowserAuth({ origin, startApi, issue }) {
     );
 
     await page.getByRole("link", { name: "ساخت پروژه" }).click();
+    await page
+      .getByRole("button", {
+        name: "انتخاب فروشگاه محصولات فیزیکی",
+        exact: true,
+      })
+      .click();
     await page.getByLabel("نام کسب‌وکار").fill("فروشگاه آزمایشی");
     await page.getByLabel("نام پروژه").fill("پروژهٔ بازیابی مرورگر");
     await page.getByRole("button", { name: "ایجاد پیش‌نویس" }).click();
@@ -126,13 +132,15 @@ export async function runBrowserAuth({ origin, startApi, issue }) {
       );
     }
     await page.getByRole("button", { name: "تلاش مجدد" }).click();
-    await page
-      .getByRole("heading", { name: "پروژهٔ بازیابی مرورگر" })
-      .waitFor();
+    const editor = page.getByRole("dialog", { name: "پروژهٔ بازیابی مرورگر" });
+    const name = editor.getByLabel("نام نمایشی فروشگاه");
+    await name.fill("فروشگاه ثبت‌شده در پایگاه آزمایشی");
+    await editor.getByLabel("شماره تلفن").check();
+    await editor.getByRole("button", { name: "ذخیرهٔ پیش‌نویس" }).click();
+    await editor.getByText("تنظیمات از نسخهٔ ثبت‌شده بازیابی شد.").waitFor();
     await page.reload();
-    await page
-      .getByRole("heading", { name: "پروژهٔ بازیابی مرورگر" })
-      .waitFor();
+    await name.waitFor();
+    assert.equal(await name.inputValue(), "فروشگاه ثبت‌شده در پایگاه آزمایشی");
     await page.goto(origin + "/console/account");
     await page.getByRole("button", { name: "خروج از این نشست" }).click();
     await login.waitFor();
@@ -152,7 +160,9 @@ export async function runBrowserAuth({ origin, startApi, issue }) {
     await page
       .getByRole("heading", { name: "پروژهٔ بازیابی مرورگر" })
       .waitFor();
-    await page.getByRole("link", { name: "ادامه ساخت" }).waitFor();
+    await page.getByRole("link", { name: "ادامه ساخت" }).click();
+    await name.waitFor();
+    assert.equal(await name.inputValue(), "فروشگاه ثبت‌شده در پایگاه آزمایشی");
   } finally {
     await browser?.close();
     await server?.close();

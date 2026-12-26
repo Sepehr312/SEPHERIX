@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -16,8 +17,15 @@ import {
   SquarePlus,
   User,
 } from "lucide-react";
-import { ConsoleHome, StoreCategories } from "./home";
-import store from "./assets/telegram-store.png";
+import { ConsoleHome } from "./home";
+import {
+  ForgeDraft,
+  SelectedTemplate,
+  Templates,
+  request,
+  useCatalog,
+  type Choice,
+} from "./forge";
 import brandCarbon from "./assets/sepherix-mark.png";
 import brandWhite from "./assets/sepherix-mark-white.png";
 import { Landing } from "./landing";
@@ -35,6 +43,7 @@ import {
 } from "./ui/components";
 import "./landing.css";
 import "./home.css";
+import "./forge.css";
 
 type Theme = "auto" | "light" | "dark";
 type Project = {
@@ -50,14 +59,6 @@ type State =
   | { kind: "landing"; available: boolean }
   | ({ kind: "ready"; session: Session } & ProjectList);
 type Draft = { requestId: string; tenantName: string; projectName: string };
-
-function request(path: string, options?: RequestInit) {
-  return fetch(path, {
-    ...options,
-    cache: "no-store",
-    credentials: "same-origin",
-  });
-}
 
 function selectedTheme(): Theme {
   const saved = localStorage.getItem("sepherix-theme");
@@ -78,7 +79,10 @@ export function Console() {
   const [path, setPath] = useState(window.location.pathname.replace(/\/$/, ""));
   const [refresh, setRefresh] = useState(0);
   const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(
+    () => new URLSearchParams(location.search).get("project") ?? undefined,
+  );
+  const [choice, setChoice] = useState<Choice>();
   const [busy, setBusy] = useState(false);
   const [mutationError, setMutationError] = useState("");
   const pending = useRef<{ userId: string; draft: Draft } | null>(null);
@@ -87,6 +91,7 @@ export function Console() {
   const writes = useRef<AbortController | null>(null);
   const legacyCreate = path === "/console/create";
   const creationOpen = createSheet || legacyCreate;
+  const projectOpen = path === "/console/projects" && !!selected;
   const view =
     path === "/console/projects"
       ? "projects"
@@ -96,14 +101,21 @@ export function Console() {
           ? "templates"
           : "home";
 
+  const retry = useCallback(() => setRefresh((value) => value + 1), []);
+  const catalog = useCatalog(
+    state.kind === "ready" &&
+      (view === "templates" || creationOpen || projectOpen),
+    retry,
+  );
+
   useEffect(() => {
     let active: AbortController | undefined;
-    function check() {
+    function check(background = false) {
       active?.abort();
       const controller = new AbortController();
       const { signal } = controller;
       active = controller;
-      setState({ kind: "loading" });
+      if (!background) setState({ kind: "loading" });
       void (async () => {
         try {
           const response = await request("/api/console/session", { signal });
@@ -120,8 +132,12 @@ export function Console() {
           }
           if (!response.ok) throw new Error("Session");
           const session: Session = await response.json();
+          if (signal.aborted) return;
           if (account.current !== session.userId) {
-            clearPrivate();
+            if (account.current !== null) {
+              clearPrivate();
+              setState({ kind: "loading" });
+            }
             account.current = session.userId;
           }
           const list = await request("/api/console/projects", { signal });
@@ -138,15 +154,14 @@ export function Console() {
           if (!list.ok) throw new Error("Projects");
           const result: ProjectList = await list.json();
           if (signal.aborted) return;
-          if (!result.canCreateFirstProject) pending.current = null;
-          setSelected((previous) =>
-            result.projects.some((project) => project.projectId === previous)
-              ? previous
-              : undefined,
-          );
           setState({ kind: "ready", session, ...result });
         } catch {
-          if (!signal.aborted) setState({ kind: "error" });
+          if (!signal.aborted)
+            setState((previous) =>
+              background && previous.kind === "ready"
+                ? previous
+                : { kind: "error" },
+            );
         } finally {
           if (!signal.aborted && surface.current)
             surface.current.hidden = false;
@@ -163,12 +178,16 @@ export function Console() {
       if (event.persisted) check();
     }
     function validateVisible() {
-      if (document.visibilityState === "visible" && !writes.current) check();
+      if (document.visibilityState === "visible" && !writes.current)
+        check(true);
     }
     function pop() {
       setCreateSheet(false);
       setPath(window.location.pathname.replace(/\/$/, ""));
-      setSelected(undefined);
+      setSelected(
+        new URLSearchParams(location.search).get("project") ?? undefined,
+      );
+      setChoice(undefined);
       setSearch("");
       check();
     }
@@ -186,21 +205,19 @@ export function Console() {
     };
   }, [refresh]);
 
-  function retry() {
-    setRefresh((value) => value + 1);
-  }
-
   function clearPrivate() {
     pending.current = null;
     account.current = null;
     setCreateSheet(false);
     setSelected(undefined);
+    setChoice(undefined);
     setSearch("");
   }
 
   function closeCreation() {
     setCreateSheet(false);
     setMutationError("");
+    if (!pending.current) setChoice(undefined);
     if (legacyCreate) {
       history.replaceState(
         null,
@@ -209,6 +226,18 @@ export function Console() {
       );
       setPath("/console");
     }
+  }
+
+  function openProject(projectId?: string, keepChoice = false) {
+    const url = new URL("/console/projects", location.origin);
+    if (view === "projects") url.search = location.search;
+    if (projectId) url.searchParams.set("project", projectId);
+    else url.searchParams.delete("project");
+    history.pushState(null, "", url.pathname + url.search + location.hash);
+    setPath(url.pathname);
+    setSelected(projectId);
+    setCreateSheet(false);
+    if (!keepChoice) setChoice(undefined);
   }
 
   function navigate(
@@ -235,7 +264,12 @@ export function Console() {
       return;
     event.preventDefault();
     if (link.pathname === "/console/create") {
+      if (projectOpen) openProject();
       setCreateSheet(true);
+      return;
+    }
+    if (link.dataset.continue && first) {
+      openProject(first.projectId);
       return;
     }
     if (link.pathname === path && link.search === location.search) return;
@@ -244,7 +278,8 @@ export function Console() {
     setCreateSheet(false);
     setSearch("");
     setMutationError("");
-    setSelected(link.dataset.continue ? first?.projectId : undefined);
+    setSelected(new URLSearchParams(link.search).get("project") ?? undefined);
+    if (!pending.current) setChoice(undefined);
     window.scrollTo(0, 0);
     retry();
   }
@@ -277,12 +312,44 @@ export function Console() {
       ) {
         if (!draft || response.status === 401 || response.status === 403)
           clearPrivate();
-        else pending.current = null;
-        if (response.ok && draft) window.location.assign("/console/projects");
-        else if (response.ok || response.status === 401)
+        else if (response.status === 409) pending.current = null;
+        if (response.ok && draft) {
+          const project: { projectId: string; tenantId: string } =
+            await response.json();
+          pending.current = null;
+          const projectId = project.projectId;
+          setState((previous) =>
+            previous.kind === "ready"
+              ? {
+                  ...previous,
+                  canCreateFirstProject: false,
+                  projects: previous.projects.some(
+                    (entry) => entry.projectId === projectId,
+                  )
+                    ? previous.projects
+                    : [
+                        ...previous.projects,
+                        {
+                          ...project,
+                          name: draft.projectName,
+                          status: "draft",
+                        },
+                      ],
+                }
+              : previous,
+          );
+          openProject(projectId, true);
+          retry();
+        } else if (response.ok || response.status === 401)
           window.location.assign("/console");
         else if (response.status === 403) setState({ kind: "denied" });
-        else retry();
+        else {
+          setChoice(undefined);
+          setMutationError(
+            "ساخت پروژهٔ اول انجام نشد. پروژه‌های موجود را از بخش پروژه‌ها بررسی کنید.",
+          );
+          retry();
+        }
         return;
       }
       throw new Error("Write failed");
@@ -303,7 +370,7 @@ export function Console() {
 
   function createProject(event: FormEvent<HTMLFormElement>, session: Session) {
     event.preventDefault();
-    if (writes.current) return;
+    if (writes.current || !choice) return;
     const data = new FormData(event.currentTarget);
     const tenantName = String(data.get("tenantName") ?? "").trim();
     const projectName = String(data.get("projectName") ?? "").trim();
@@ -373,6 +440,12 @@ export function Console() {
         className="console-feature"
         onSubmit={(event) => createProject(event, session)}
       >
+        {choice && <SelectedTemplate choice={choice} />}
+        {!pending.current && (
+          <SecondaryButton onClick={() => setChoice(undefined)}>
+            انتخاب قالب دیگر
+          </SecondaryButton>
+        )}
         <TextInput
           name="tenantName"
           label="نام کسب‌وکار"
@@ -392,7 +465,6 @@ export function Console() {
         <PrimaryButton type="submit" loading={busy}>
           {pending.current ? "تلاش مجدد" : "ایجاد پیش‌نویس"}
         </PrimaryButton>
-        {mutationError && <p role="alert">{mutationError}</p>}
       </form>
     );
   }
@@ -522,50 +594,38 @@ export function Console() {
                         </span>
                       </div>
                     </div>
-                    <PrimaryButton
-                      onClick={() => {
-                        setSelected(project.projectId);
-                        retry();
-                      }}
-                    >
-                      ادامه ساخت
-                    </PrimaryButton>
+                    {project.status === "draft" && (
+                      <PrimaryButton
+                        onClick={() => openProject(project.projectId)}
+                      >
+                        ادامه ساخت
+                      </PrimaryButton>
+                    )}
                   </GlassCard>
                 ))}
-                {current && (
-                  <GlassCard className="console-feature" aria-live="polite">
-                    <h2>{current.name}</h2>
-                    <p>
-                      ویرایش و شخصی‌سازی پروژه در مرحلهٔ بعد در دسترس قرار
-                      می‌گیرد.
-                    </p>
-                  </GlassCard>
-                )}
               </>
             )}
             {view === "templates" && (
               <>
                 <h1>قالب‌ها</h1>
                 <p>قالب فروشگاه برای ساخت سریع پروژه</p>
-                <GlassCard className="console-feature home-glass">
-                  <div className="console-template-intro">
-                    <img className="home-store-art" src={store} alt="" />
-                    <div>
-                      <h2>فروشگاه ترکیبی تلگرام</h2>
-                      <p>
-                        فروش محصولات فیزیکی، دیجیتال و ارائهٔ خدمات در تلگرام.
-                      </p>
-                    </div>
-                  </div>
-                  <StoreCategories />
-                  {state.canCreateFirstProject ? (
-                    <PrimaryButton onClick={() => setCreateSheet(true)}>
-                      انتخاب قالب
-                    </PrimaryButton>
-                  ) : (
-                    <p>ساخت پروژه در این حساب در دسترس نیست.</p>
-                  )}
-                </GlassCard>
+                {!state.canCreateFirstProject && (
+                  <p>
+                    ساخت در Console فعلاً به اولین پروژهٔ مالک محدود است. برای
+                    ادامه به <a href="/console/projects">پروژه‌ها</a> بروید.
+                  </p>
+                )}
+                <Templates
+                  data={catalog}
+                  onSelect={
+                    state.canCreateFirstProject
+                      ? (entry) => {
+                          setChoice(entry);
+                          setCreateSheet(true);
+                        }
+                      : undefined
+                  }
+                />
               </>
             )}
             {view === "account" && (
@@ -615,16 +675,41 @@ export function Console() {
             )}
           </main>
           <BottomSheet
-            open={creationOpen}
-            title="ساخت پروژه"
-            onClose={closeCreation}
+            open={creationOpen || projectOpen}
+            title={projectOpen ? (current?.name ?? "ادامه ساخت") : "ساخت پروژه"}
+            onClose={() => (projectOpen ? openProject() : closeCreation())}
           >
-            {creationOpen &&
-              (state.canCreateFirstProject ? (
-                draftForm(state.session)
+            {projectOpen &&
+              (current?.status === "draft" ? (
+                <ForgeDraft
+                  key={current.projectId}
+                  projectId={current.projectId}
+                  name={current.name}
+                  csrfToken={state.session.csrfToken}
+                  initialChoice={choice}
+                  catalog={catalog}
+                  onExpired={retry}
+                />
               ) : (
-                <p>ساخت پروژه در این حساب در دسترس نیست.</p>
+                <p role="alert">پیش‌نویس در دسترس این حساب نیست.</p>
               ))}
+            {creationOpen && (
+              <div className="forge-stack">
+                {state.canCreateFirstProject || pending.current ? (
+                  choice ? (
+                    draftForm(state.session)
+                  ) : (
+                    <Templates data={catalog} onSelect={setChoice} />
+                  )
+                ) : (
+                  <p>
+                    ساخت در Console فعلاً به اولین پروژهٔ مالک محدود است. برای
+                    ادامه به <a href="/console/projects">پروژه‌ها</a> بروید.
+                  </p>
+                )}
+                {mutationError && <p role="alert">{mutationError}</p>}
+              </div>
+            )}
           </BottomSheet>
           <BottomNavigation
             label="ناوبری اصلی"
