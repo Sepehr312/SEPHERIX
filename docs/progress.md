@@ -484,3 +484,36 @@
 - `pnpm exec eslint apps`، `pnpm exec prettier --check --end-of-line auto .`، `pnpm typecheck`، `pnpm build` و `pnpm test` دوباره خروجی صفر داشتند. import از build سه نوع را برگرداند. `test:auth` روی کانتینر موقت دوم، ۹ آزمون موفق و خروجی صفر داشت. اسکن انتشار diff و فرادادهٔ Git پیش از Push انجام شد.
 - `pnpm audit --prod` خروجی صفر و صفر یافته داشت. تکرار ممیزی کامل خروجی ۱ داشت و در Vite، esbuild و minimatch در مسیر ابزارهای توسعه هنوز ۱ Critical، ۱ High، ۶ Moderate و ۱ Low گزارش کرد. وضعیت بازبینی به دلیل همین یافته‌های پیشین PARTIAL است.
 - برای اجرای محلی، `pnpm --filter @sepherix/api test` و با PostgreSQL آزمایشی مهاجرت‌یافته، `pnpm --filter @sepherix/api test:auth` را از ریشه اجرا کنید. تست مرورگر workflow در CI انجام می‌شود. گام بعد، بازبینی PR فاز توسط سپهر است.
+
+## ۲۰۲۶-۱۲-۲۶ | Phase 02.C.3 — اصلاح ممیزی وابستگی‌ها در PR شمارهٔ ۱۲
+
+ممیزی پایه روی `935757b` با pnpm 10.32.1 و خروجی ۱، ۹ یافته در وابستگی‌های توسعه داشت. جدول، کف اصلاح مربوط به خط نسخهٔ پروژه را نشان می‌دهد.
+
+| وابستگی   | شدت در ممیزی | اطلاعیهٔ رسمی                                                            | کف اصلاح |
+| --------- | ------------ | ------------------------------------------------------------------------ | -------- |
+| Vite      | Critical     | [GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7) | 6.4.6    |
+| Vite      | High         | [GHSA-587h-7wmj-h5pm](https://github.com/advisories/GHSA-587h-7wmj-h5pm) | 6.4.4    |
+| Vite      | Moderate     | [GHSA-698v-4r3x-3vcv](https://github.com/advisories/GHSA-698v-4r3x-3vcv) | 6.4.4    |
+| Vite      | Moderate     | [GHSA-r825-w8mm-5pxw](https://github.com/advisories/GHSA-r825-w8mm-5pxw) | 6.4.4    |
+| Vite      | Moderate     | [GHSA-rq7h-c2jc-7f22](https://github.com/advisories/GHSA-rq7h-c2jc-7f22) | 6.4.4    |
+| Vite      | Low          | [GHSA-9jrq-w75r-8gcw](https://github.com/advisories/GHSA-9jrq-w75r-8gcw) | 6.4.4    |
+| esbuild   | Moderate     | [GHSA-67mh-4wv8-2f99](https://github.com/advisories/GHSA-67mh-4wv8-2f99) | 0.25.0   |
+| minimatch | Moderate     | [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | 11.0.1   |
+| minimatch | Moderate     | [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) | 11.0.8   |
+
+- در manifestهای Console و Storefront، Vite از 6.4.3 به 6.4.6 رسید. هر دو افزونهٔ نصب‌شدهٔ React 4.7.0 و Tailwind 4.1.18 در peer range خود Vite 6 را می‌پذیرند.
+- در manifest ریشه، typescript-eslint از 8.50.0 به 8.73.0 رسید. این نخستین نسخهٔ پایدار آن با محدودهٔ `^11.0.1` برای minimatch است و lockfile نسخهٔ 11.0.27 را ثبت می‌کند. شاخهٔ 3.1.5 در مسیر ESLint خارج از محدودهٔ این دو اطلاعیه است.
+- در `pnpm-workspace.yaml`، override فقط یال `@esbuild-kit/core-utils@3.3.2>esbuild` از زنجیرهٔ drizzle-kit را از 0.18.20 به 0.25.12، نسخهٔ موجود در lockfile، منتقل می‌کند. نسخهٔ پایدار drizzle-kit هنوز همین loader را می‌آورد. مهاجرت واقعی با این override اجرا شد. تغییرات اجرایی در سه manifest، workspace YAML و lockfile محدودند.
+
+### اعتبارسنجی اولیه
+
+- `audit` و `audit --prod` هر دو صفر یافته و خروجی ۰ داشتند. `typecheck`، `build` و `test` نیز خروجی ۰ داشتند. هر دو build فرانت‌اند Vite 6.4.6 را گزارش کردند. ۱۵ آزمون API و ۳ آزمون Console موفق شدند.
+- روی PostgreSQL 17 موقت و محدود به loopback، نقش‌ها اعمال شدند و `drizzle-kit migrate`، `test:integration` (۱) و `test:tenancy` (۹) موفق شدند. دانلود Chromium مخصوص Playwright با HTTP 403 متوقف شد. اجرای مجدد با Edge نصب‌شده و `SEPHERIX_BROWSER=msedge` و `SEPHERIX_BROWSER_AUTH=1` ده آزمون احراز هویت و دو مجموعهٔ مرورگری Console را با خروجی ۰ گذراند.
+- بخش ESLint موفق شد. اجرای `lint` در checkout با CRLF ویندوز در مرحلهٔ Prettier خروجی ۱ داد. بررسی محتوا با `prettier --check --end-of-line auto .` و اجرای فرمان کامل lint در snapshot با LF اجرا شدند و هر دو خروجی ۰ داشتند.
+
+### DOUBLE CHECK — PASS محلی
+
+- محدودهٔ نسخه‌ها، مسیرهای نصب با `pnpm why -r`، مستندات تصمیم و diff بازبینی شدند. `install --frozen-lockfile` موفق شد و تنظیمات ignore برای ممیزی اضافه نشد. اصلاح قالب YAML با Prettier انجام شد.
+- ممیزی کامل و production دوباره خروجی ۰ و صفر یافته دادند. typecheck، build و تست واحد دوباره خروجی ۰ داشتند. مهاجرت، readiness، جداسازی داده و احراز هویت مرورگری با PostgreSQL تازه تکرار شدند. دو مجموعهٔ مرورگری Console نیز در Edge تکرار شدند.
+- هشدارهای deprecation مربوط به ESLint، loader قدیمی، Fastify و `module.register()` در Node 26 در خروجی باقی ماندند. در آزمون مرورگری احراز هویت یک پیام `socket hang up` از proxy ثبت شد و مجموعه با خروجی ۰ به پایان رسید. OIDC با fixture مصنوعی آزموده شد.
+- برای اجرای محلی از `npx pnpm@10.32.1` در Linux یا `npx.cmd pnpm@10.32.1` در PowerShell استفاده کنید. پس از نصب frozen، فرمان‌های بالا و برای آزمون‌های پایگاه داده مراحل workflow و PostgreSQL آزمایشی را اجرا کنید. وضعیت CI به SHA منتشرشده در [PR شمارهٔ ۱۲](https://github.com/Sepehr312/SEPHERIX/pull/12) وابسته است. گام بعد بازبینی سپهر است.
