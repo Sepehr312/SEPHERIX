@@ -26,6 +26,8 @@ import { createForgeStorage } from "../src/db/forge.ts";
 import { readConfig } from "../src/config.ts";
 import { createConsoleAuthStore } from "../src/db/console-auth.ts";
 import { createTenancy } from "../src/db/tenancy.ts";
+import { createPreviewStorage } from "../src/db/preview.ts";
+import { registerPreview } from "../src/preview.ts";
 import { createRuntime } from "../src/runtime.ts";
 import {
   projectTypes,
@@ -181,16 +183,29 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     }
   };
   oidc[customFetch] = providerFetch;
-  app.register(async (scope) => {
-    await registerConsole(
-      scope,
-      auth,
-      oidc,
-      createConsoleAuthStore(pool),
-      createTenancy(pool),
-      createForgeStorage(pool),
-    );
+  const secondApi = buildApp(async () => {});
+  const secondPool = new pg.Pool(postgres);
+  t.after(async () => {
+    await secondApi.close();
+    await secondPool.end();
   });
+  for (const api of [app, secondApi]) {
+    const database = api === app ? pool : secondPool;
+    api.register(async (scope) => {
+      const sessions = createConsoleAuthStore(database);
+      const tenancy = createTenancy(database);
+      const forge = createForgeStorage(database);
+      await registerConsole(scope, auth, oidc, sessions, tenancy, forge);
+      registerPreview(
+        scope,
+        auth,
+        createPreviewStorage(database),
+        tenancy,
+        forge,
+        sessions.touch,
+      );
+    });
+  }
 
   async function begin(
     subject: string,
@@ -309,6 +324,48 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       headers: Record<string, string> = owner.headers,
     ) => app.inject({ method: "PUT", url: path(id), headers, payload });
 
+    const issue = (
+      id: string,
+      revision = 1,
+      headers = owner.headers,
+      api = app,
+      supportedModelVersions = [1],
+    ) =>
+      api.inject({
+        method: "POST",
+        url: `/api/console/projects/${id}/preview`,
+        headers,
+        payload: { revision, supportedModelVersions },
+      });
+    const read = (token: string, headers = owner.headers) =>
+      app.inject({
+        url: "/api/preview/model",
+        headers: { ...headers, "x-preview-token": token },
+      });
+    assert.equal((await issue(first.projectId)).statusCode, 409);
+    assert.equal(
+      (await issue(first.projectId, 1, staff.headers)).statusCode,
+      404,
+    );
+    assert.equal((await issue(foreign.projectId)).statusCode, 404);
+    assert.equal(
+      (
+        await issue(first.projectId, 1, {
+          ...owner.headers,
+          origin: "https://other.invalid",
+        })
+      ).statusCode,
+      403,
+    );
+    assert.equal(
+      (
+        await issue(first.projectId, 1, {
+          ...owner.headers,
+          "x-csrf-token": "",
+        })
+      ).statusCode,
+      403,
+    );
     const empty = { revision: 0, projectType: null, configuration: null };
     const legacy = await get(first.projectId);
     assert.equal(legacy.statusCode, 200);
@@ -418,6 +475,35 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       assert.equal(saved.headers["cache-control"], "no-store");
       assert.equal(saved.json().revision, 1);
       assert.equal(saved.json().projectType, type);
+      const issued = await issue(id);
+      assert.equal(issued.statusCode, 201, issued.body);
+      assert.equal(issued.headers["cache-control"], "private, no-store");
+      const previewToken: string = issued.json().previewToken;
+      const response = await read(previewToken);
+      assert.equal(response.statusCode, 200, response.body);
+      assert.equal(response.headers["cache-control"], "private, no-store");
+      assert.equal(response.json().projectType, type);
+      assert.equal(response.json().revision, 1);
+      assert.equal(
+        response.json().storefront.displayName,
+        saved.json().configuration.settings.template.displayName,
+      );
+      assert.equal((await read(previewToken, other.headers)).statusCode, 404);
+      assert.equal(
+        (
+          await read(previewToken, {
+            ...owner.headers,
+            origin: "https://other.invalid",
+          })
+        ).statusCode,
+        403,
+      );
+      assert.equal(
+        (await issue(id, 1, owner.headers, app, [2])).json().code,
+        "MODEL_VERSION_UNSUPPORTED",
+      );
+      assert.equal((await issue(id, 99)).statusCode, 404);
+      assert.ok(records.every((line) => !line.includes(previewToken)));
       assert.deepEqual(Object.keys(saved.json()).sort(), [
         "configuration",
         "projectType",
@@ -479,13 +565,141 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     );
     assert.notEqual(history.rows[0]?.display_name, "Recovered draft");
     assert.equal(history.rows[1]?.display_name, "Recovered draft");
+    const historical = await issue(first.projectId);
+    assert.equal(historical.statusCode, 201, historical.body);
+    const historicalToken: string = historical.json().previewToken;
+    const historicalModel = await read(historicalToken);
+    assert.equal(historicalModel.statusCode, 200, historicalModel.body);
+    assert.equal(
+      historicalModel.json().storefront.displayName,
+      history.rows[0]?.display_name,
+    );
+    const currentDraft = (await get(first.projectId)).json();
+    const attempts = await Promise.all(
+      Array.from({ length: 6 }, (_, index) =>
+        issue(
+          first.projectId,
+          1,
+          owner.headers,
+          index % 2 === 0 ? app : secondApi,
+        ),
+      ),
+    );
+    assert.equal(
+      attempts.filter(({ statusCode }) => statusCode === 201).length,
+      3,
+    );
+    assert.equal(
+      attempts.filter(({ statusCode }) => statusCode === 429).length,
+      3,
+    );
+    assert.deepEqual((await get(first.projectId)).json(), currentDraft);
 
+    const sessionDigest = hash(owner.headers.cookie.split("=")[1] ?? "").digest(
+      "hex",
+    );
+    const timestamp = async () =>
+      (
+        await admin.query(
+          "SELECT last_seen_at FROM sepherix.console_sessions WHERE digest = $1",
+          [sessionDigest],
+        )
+      ).rows[0]?.last_seen_at;
+    const before = await timestamp();
+    assert.ok(before);
+    assert.equal((await read(historicalToken)).statusCode, 200);
+    assert.deepEqual(await timestamp(), before);
+    await admin.query(
+      "UPDATE sepherix.preview_grants SET issued_at = now() - interval '6 minutes', expires_at = now() - interval '1 second' WHERE digest = $1",
+      [hash(historicalToken).digest("hex")],
+    );
+    assert.equal((await read(historicalToken)).statusCode, 410);
+    const renewed = await issue(first.projectId);
+    assert.equal(renewed.statusCode, 201, renewed.body);
+    const renewedToken: string = renewed.json().previewToken;
+    const renewedModel = await read(renewedToken);
+    assert.equal(renewedModel.statusCode, 200, renewedModel.body);
+    assert.deepEqual(
+      renewedModel.json().storefront,
+      historicalModel.json().storefront,
+    );
+
+    // Seed existing grants just below each limit, then exercise the HTTP gate.
+    async function seedGrants(
+      number: number,
+      asOwner: boolean,
+      active: boolean,
+    ) {
+      const prefix = randomUUID();
+      await admin.query(
+        `INSERT INTO sepherix.preview_grants
+          (digest, session_digest, user_id, tenant_id, project_id, revision,
+           model_version, fixture_version, issued_at, expires_at)
+        SELECT encode(sha256(convert_to($1 || n, 'UTF8')), 'hex'), $2, $3,
+               $4, $5, 1, 1, 1, now() - interval '30 seconds',
+               now() + make_interval(secs => $6)
+        FROM generate_series(1, $7::integer) AS n`,
+        [
+          prefix,
+          asOwner
+            ? sessionDigest
+            : hash(other.headers.cookie.split("=")[1] ?? "").digest("hex"),
+          asOwner ? owner.userId : other.userId,
+          first.tenantId,
+          first.projectId,
+          active ? 60 : -1,
+          number,
+        ],
+      );
+      return () =>
+        admin.query(
+          "DELETE FROM sepherix.preview_grants WHERE digest IN (SELECT encode(sha256(convert_to($1 || n, 'UTF8')), 'hex') FROM generate_series(1, $2::integer) AS n)",
+          [prefix, number],
+        );
+    }
+    await admin.query(
+      "UPDATE sepherix.preview_grants SET issued_at = now() - interval '2 minutes', expires_at = now() - interval '1 second' WHERE session_digest = $1 AND digest <> $2",
+      [sessionDigest, hash(renewedToken).digest("hex")],
+    );
+    for (const [count, asOwner, active] of [
+      [10, true, false],
+      [30, false, false],
+      [20, false, true],
+    ] as const) {
+      const clear = await seedGrants(count, asOwner, active);
+      try {
+        assert.equal((await issue(first.projectId)).statusCode, 429);
+      } finally {
+        await clear();
+      }
+    }
+    await admin.query(
+      "UPDATE sepherix.preview_grants SET expires_at = now() - interval '70 seconds' WHERE digest = $1",
+      [hash(historicalToken).digest("hex")],
+    );
+    await createPreviewStorage(pool).cleanup();
+    assert.equal((await read(historicalToken)).statusCode, 404);
+    assert.equal((await read(renewedToken)).statusCode, 200);
+    await admin.query(
+      "UPDATE sepherix.tenants SET status = 'disabled' WHERE id = $1",
+      [first.tenantId],
+    );
+    try {
+      assert.equal((await read(renewedToken)).statusCode, 404);
+      assert.equal((await issue(first.projectId)).statusCode, 404);
+    } finally {
+      await admin.query(
+        "UPDATE sepherix.tenants SET status = 'active' WHERE id = $1",
+        [first.tenantId],
+      );
+    }
     const logout = await app.inject({
       method: "POST",
       url: "/auth/logout",
       headers: owner.headers,
     });
     assert.equal(logout.statusCode, 204);
+    assert.equal((await read(renewedToken)).statusCode, 401);
     assert.equal((await get(first.projectId)).statusCode, 401);
     assert.equal((await put(first.projectId, update)).statusCode, 401);
   });

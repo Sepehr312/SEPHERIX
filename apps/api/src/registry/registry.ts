@@ -25,6 +25,7 @@ type ErrorCode =
   | "PROJECT_TYPE_REQUIRED"
   | "PROJECT_TYPE_CONFLICT"
   | "PROJECT_TYPE_MISMATCH"
+  | "VERSION_BLOCKED"
   | "VERSION_UNAVAILABLE"
   | "INCOMPATIBLE_VERSION"
   | "INVALID_SETTING";
@@ -55,7 +56,7 @@ interface Selection {
 
 interface ResolveContext {
   storedProjectType?: ProjectType;
-  purpose?: "new" | "existing";
+  purpose?: "new" | "existing" | "preview";
 }
 
 interface RegisteredRelease {
@@ -279,13 +280,17 @@ export function createRegistry(
     kind: Manifest["kind"],
     ref: ReleaseRef,
     path: string,
-    existing: boolean,
+    purpose: ResolveContext["purpose"],
   ) {
     const release = releases.get(releaseKey(kind, ref));
+    if (release?.availability === "blocked" && purpose === "preview") {
+      throw new RegistryError("VERSION_BLOCKED", path);
+    }
     if (
       !release ||
       release.availability === "blocked" ||
-      (!existing && release.availability === "retired")
+      ((purpose === undefined || purpose === "new") &&
+        release.availability === "retired")
     ) {
       throw new RegistryError("VERSION_UNAVAILABLE", path);
     }
@@ -307,12 +312,11 @@ export function createRegistry(
         );
       }
 
-      const existing = context.purpose === "existing";
       const templateRelease = lookup(
         "template",
         input.templateRef,
         "/templateRef",
-        existing,
+        context.purpose,
       );
       const template = templateRelease.manifest;
       if (template.kind !== "template")
@@ -335,7 +339,7 @@ export function createRegistry(
         "module",
         selectedModule,
         "/moduleRefs/0",
-        existing,
+        context.purpose,
       );
       const domain = moduleRelease.manifest;
       if (domain.kind !== "module") throw new Error("Registry index invariant");
@@ -350,7 +354,7 @@ export function createRegistry(
         "theme",
         input.themeRef,
         "/themeRef",
-        existing,
+        context.purpose,
       );
       const theme = themeRelease.manifest;
       if (theme.kind !== "theme") throw new Error("Registry index invariant");

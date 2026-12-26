@@ -134,7 +134,7 @@ test("PostgreSQL tenant foundation under separate login roles", async (t) => {
       SELECT relname, relrowsecurity, relforcerowsecurity, pg_get_userbyid(relowner) AS owner
       FROM pg_class WHERE relnamespace = 'sepherix'::regnamespace AND relkind = 'r'
       ORDER BY relname`);
-      assert.equal(tables.rowCount, 14);
+      assert.equal(tables.rowCount, 15);
       for (const row of tables.rows) {
         const protectedTable = [
           "users",

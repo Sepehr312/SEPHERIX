@@ -584,3 +584,18 @@
 - بازبینی دوم با ADR-05، Phase 02.A، M-004، Registry، RBAC، نشست Console و قراردادهای Forge انجام شد. حدود مجاز revision با `maxDraftRevision` تطبیق یافت و قرارداد مذاکرهٔ نسخه با نمونهٔ درخواست و حد آرایه دقیق شد. scope مالک، جداسازی مدل مصنوعی و مسیرهای عملیاتی و بازتولید snapshot به‌طور جداگانه مرور شدند.
 - بررسی دوبارهٔ قالب و diff با `prettier --check`، `git diff --cached --check`، بررسی مقصد پیوندهای ADR و checkpoint و اسکن مسیرهای حساس و الگوهای secret روی diff انتشار انجام شد. آزمون‌های اجرا و امنیت Preview در ADR معیار پذیرش آینده هستند.
 - اقدام بعدی، مشاهدهٔ CI روی SHA شاخه و بازبینی PR توسط سپهر است. طراحی بصری و پیاده‌سازی در انتظار مجوز فاز مربوط هستند.
+
+## ۲۰۲۶-۱۲-۲۶ | Phase 02.E.2 — Preview Engine Backend
+
+- PR شمارهٔ ۱۶ روی SHA مصوب `877855681a157d94b09d4fe785ed69f4d2e87cb8`، با CI موفق و بررسی diff و metadata ادغام شد. GitHub ادغام `b7df025e5ef54d7a3573e363862c84ae77efebfc` را تأیید کرد و شاخهٔ کار از همان `main` ساخته شد.
+- مسیرهای صدور و خواندن در `apps/api/src/preview.ts` به نشست Console، Forge و Registry متصل شدند. ساخت DTO نسخهٔ ۱ برای هر سه نوع با دادهٔ مصنوعی انجام می‌شود. migration و لایهٔ ذخیره‌سازی در `0010_preview_grants.sql` و `apps/api/src/db/preview.ts` قرار دارند. تنظیمات مصوب و سقف‌های مستقل پروژه در ADR و تصمیم‌نامه ثبت شدند.
+- بررسی اول: `typecheck`، `build`، `test`، `audit` و `audit --prod` با کد ۰ اجرا شدند. مهاجرت تازهٔ PostgreSQL 17 به‌موفقیت اعمال شد. آزمون اولیهٔ یکپارچگی تعارض ترتیب logout و شمار ثابت جدول‌ها را نشان داد. ترتیب fixture و انتظار کاتالوگ اصلاح شدند و مجموعه‌های `test:auth` و `test:tenancy` دوباره با کد ۰ اجرا شدند. اجرای lint روی checkout اولیهٔ Windows تفاوت پایان خط CRLF با تنظیم Prettier را گزارش کرد.
+- اجرای محلی از ریشه با نصب قفل‌شدهٔ pnpm و PostgreSQL آزمایشی ایزوله انجام می‌شود. نقش‌ها از `infra/database-roles.sql` و migration با `pnpm --filter @sepherix/api exec drizzle-kit migrate` اعمال می‌شوند. پس از تنظیم متغیرهای آزمایشی مستند مخزن، `pnpm --filter @sepherix/api test:auth` قرارداد Preview را با نشست مصنوعی بررسی می‌کند.
+
+### DOUBLE CHECK — PARTIAL
+
+- بررسی مجدد مسیرهای HTTP، وابستگی‌های ماژول، قفل‌ها و retention، schema، شرایط خطا و مسیرهای ثبت وقایع انجام شد. تست‌ها برای دو نمونهٔ API با pool مستقل، سقف پروژه، پاک‌سازی و غیرفعال‌سازی Tenant گسترش یافتند. ارتقای PostgreSQL 17 از ledger واقعی 0009 به 0010 انجام شد و ledger یازده migration و جدول جدید را نشان داد.
+- پذیرش رفتار UI، cache بیرونی و WebView واقعی در این فاز آزموده نمی‌شود. نتیجهٔ CI روی SHA نهایی از PR قابل پیگیری است. گام بعد بازبینی PR توسط سپهر است.
+
+- در بازبینی دوم، آزمون پاک‌سازی نشان داد قفل ردیف برای نقش runtime به مجوز UPDATE نیاز دارد. پاک‌سازی به تابع محدود PostgreSQL منتقل شد و مجوز DELETE مستقیم runtime برداشته شد. مهاجرت تازه و ارتقا با نسخهٔ نهایی تکرار شدند و در هر پایگاه `test:integration`، `test:tenancy` و `test:auth` به ترتیب با ۱، ۱۴ و ۱۰ آزمون موفق و کد ۰ پایان یافتند.
+- `pnpm lint` روی checkout موقت LF با کد ۰ پایان یافت. بازاجرای `typecheck`، `build`، `test`، `audit` و `audit --prod` موفق بود. بررسی Registry مسدود و بازنشسته در سطح Registry انجام شد. تغییر وضعیت release پس از صدور، لایه‌های proxy و رفتار مرورگر Preview آزمون end-to-end مستقل ندارند.
