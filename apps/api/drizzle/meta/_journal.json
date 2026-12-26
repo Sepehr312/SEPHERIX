@@ -64,6 +64,13 @@
       "when": 1798213000000,
       "tag": "0008_console_project_list",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798300078901,
+      "tag": "0009_forge_draft_storage",
+      "breakpoints": true
     }
   ]
 }

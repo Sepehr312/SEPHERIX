@@ -3,6 +3,8 @@ import {
   check,
   foreignKey,
   index,
+  integer,
+  jsonb,
   pgSchema,
   primaryKey,
   text,
@@ -10,7 +12,10 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  type PgTableExtraConfigValue,
 } from "drizzle-orm/pg-core";
+import { projectTypes } from "../registry/catalog.ts";
+import type { ResolvedConfiguration } from "../registry/registry.ts";
 
 const schema = pgSchema("sepherix");
 export const accountStatus = schema.enum("account_status", [
@@ -22,6 +27,7 @@ export const membershipRole = schema.enum("membership_role", [
   "staff",
 ]);
 export const projectStatus = schema.enum("project_status", ["draft"]);
+export const projectType = schema.enum("project_type", projectTypes);
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
@@ -116,13 +122,80 @@ export const projects = schema
         .references(() => tenants.id),
       name: text().notNull(),
       status: projectStatus().notNull().default("draft"),
+      projectType: projectType("project_type"),
+      draftRevision: integer("draft_revision"),
       createdAt: createdAt(),
     },
-    (table) => [
+    (table): PgTableExtraConfigValue[] => [
       unique().on(table.tenantId, table.id),
+      unique("projects_tenant_id_id_type_unique").on(
+        table.tenantId,
+        table.id,
+        table.projectType,
+      ),
+      foreignKey({
+        name: "projects_forge_draft_head_fk",
+        columns: [
+          table.tenantId,
+          table.id,
+          table.projectType,
+          table.draftRevision,
+        ],
+        foreignColumns: [
+          forgeDraftRevisions.tenantId,
+          forgeDraftRevisions.projectId,
+          forgeDraftRevisions.projectType,
+          forgeDraftRevisions.revision,
+        ],
+      }),
+      check(
+        "projects_draft_type_pair",
+        sql`(${table.projectType} IS NULL AND ${table.draftRevision} IS NULL)
+          OR (${table.projectType} IS NOT NULL AND ${table.draftRevision} IS NOT NULL AND ${table.draftRevision} > 0)`,
+      ),
       check(
         "project_name_length",
         sql`char_length(btrim(${table.name})) BETWEEN 1 AND 120`,
+      ),
+    ],
+  )
+  .enableRLS();
+
+export const forgeDraftRevisions = schema
+  .table(
+    "forge_draft_revisions",
+    {
+      tenantId: uuid("tenant_id").notNull(),
+      projectId: uuid("project_id").notNull(),
+      projectType: projectType("project_type").notNull(),
+      revision: integer().notNull(),
+      configuration: jsonb().$type<ResolvedConfiguration>().notNull(),
+      createdAt: createdAt(),
+    },
+    (table) => [
+      primaryKey({
+        columns: [table.tenantId, table.projectId, table.revision],
+      }),
+      unique("forge_draft_revisions_typed_revision_unique").on(
+        table.tenantId,
+        table.projectId,
+        table.projectType,
+        table.revision,
+      ),
+      foreignKey({
+        name: "forge_draft_revisions_project_type_fk",
+        columns: [table.tenantId, table.projectId, table.projectType],
+        foreignColumns: [projects.tenantId, projects.id, projects.projectType],
+      }),
+      check("forge_draft_revision_positive", sql`${table.revision} > 0`),
+      check(
+        "forge_draft_configuration_contract",
+        sql`
+        (jsonb_typeof(${table.configuration}) = 'object'
+          AND ${table.configuration} ->> 'projectType' = ${table.projectType}::text
+          AND jsonb_typeof(${table.configuration} -> 'configSchemaVersion') = 'number'
+          AND jsonb_typeof(${table.configuration} -> 'settingsSchemaVersions') = 'object'
+          AND jsonb_typeof(${table.configuration} -> 'settings') = 'object') IS TRUE`,
       ),
     ],
   )
