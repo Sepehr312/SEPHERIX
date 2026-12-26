@@ -118,32 +118,6 @@
   padding: 0.55rem 0.15rem;
 }
 
-.console-platform {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.console-platform-label {
-  display: block;
-  padding-inline-start: 3.65rem;
-}
-
-.console-platform {
-  background: var(--console-control);
-  border: 1px solid var(--console-control-edge);
-  border-radius: var(--ds-control-radius);
-  padding: 0.32rem;
-  font-size: 1.15rem;
-  font-weight: 750;
-}
-
-.console-platform .telegram-symbol {
-  inline-size: 2.65rem;
-  block-size: 2.65rem;
-  border-radius: 0.8rem;
-}
-
 .telegram-symbol svg {
   inline-size: 1.2rem;
   block-size: 1.2rem;
@@ -320,6 +294,10 @@
 
 .console-home .ds-secondary:hover {
   background: var(--ds-tint);
+}
+
+.console-home .ds-input {
+  border-color: var(--console-input-edge);
 }
 
 .console-home .ds-dialog-heading {

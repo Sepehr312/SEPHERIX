@@ -11,7 +11,6 @@ import {
   House,
   LogOut,
   Monitor,
-  Send,
   Moon,
   Sun,
   SquarePlus,
@@ -86,16 +85,16 @@ export function Console() {
   const account = useRef<string | null>(null);
   const surface = useRef<HTMLDivElement>(null);
   const writes = useRef<AbortController | null>(null);
+  const legacyCreate = path === "/console/create";
+  const creationOpen = createSheet || legacyCreate;
   const view =
     path === "/console/projects"
       ? "projects"
-      : path === "/console/create"
-        ? "create"
-        : path === "/console/account"
-          ? "account"
-          : path === "/console/templates"
-            ? "templates"
-            : "home";
+      : path === "/console/account"
+        ? "account"
+        : path === "/console/templates"
+          ? "templates"
+          : "home";
 
   useEffect(() => {
     let active: AbortController | undefined;
@@ -199,6 +198,19 @@ export function Console() {
     setSearch("");
   }
 
+  function closeCreation() {
+    setCreateSheet(false);
+    setMutationError("");
+    if (legacyCreate) {
+      history.replaceState(
+        null,
+        "",
+        "/console" + location.search + location.hash,
+      );
+      setPath("/console");
+    }
+  }
+
   function navigate(
     event: MouseEvent<HTMLAnchorElement> | MouseEvent<HTMLDivElement>,
   ) {
@@ -222,6 +234,10 @@ export function Console() {
     )
       return;
     event.preventDefault();
+    if (link.pathname === "/console/create") {
+      setCreateSheet(true);
+      return;
+    }
     if (link.pathname === path && link.search === location.search) return;
     history.pushState(null, "", link.pathname + link.search);
     setPath(link.pathname);
@@ -470,6 +486,7 @@ export function Console() {
                 {!visible.length && (
                   <GlassCard>
                     <EmptyState
+                      heading="h2"
                       title={
                         draftsOnly || state.projects.length
                           ? "پروژه‌ای پیدا نشد"
@@ -526,28 +543,6 @@ export function Console() {
                 )}
               </>
             )}
-            {view === "create" && (
-              <>
-                <h1>ساخت پروژه</h1>
-                <p>ایجاد پیش‌نویس فروشگاه تلگرامی</p>
-                <GlassCard className="console-feature home-glass">
-                  <div className="console-platform-field">
-                    <span className="console-platform-label">پلتفرم</span>
-                    <div className="console-platform">
-                      <span className="telegram-symbol">
-                        <Send aria-hidden="true" />
-                      </span>
-                      تلگرام
-                    </div>
-                  </div>
-                  {state.canCreateFirstProject ? (
-                    draftForm(state.session)
-                  ) : (
-                    <p>ساخت پروژه در این حساب در دسترس نیست.</p>
-                  )}
-                </GlassCard>
-              </>
-            )}
             {view === "templates" && (
               <>
                 <h1>قالب‌ها</h1>
@@ -571,18 +566,6 @@ export function Console() {
                     <p>ساخت پروژه در این حساب در دسترس نیست.</p>
                   )}
                 </GlassCard>
-                {state.canCreateFirstProject && (
-                  <BottomSheet
-                    open={createSheet}
-                    title="ساخت پروژه"
-                    onClose={() => {
-                      setCreateSheet(false);
-                      setMutationError("");
-                    }}
-                  >
-                    {draftForm(state.session)}
-                  </BottomSheet>
-                )}
               </>
             )}
             {view === "account" && (
@@ -631,6 +614,18 @@ export function Console() {
               </>
             )}
           </main>
+          <BottomSheet
+            open={creationOpen}
+            title="ساخت پروژه"
+            onClose={closeCreation}
+          >
+            {creationOpen &&
+              (state.canCreateFirstProject ? (
+                draftForm(state.session)
+              ) : (
+                <p>ساخت پروژه در این حساب در دسترس نیست.</p>
+              ))}
+          </BottomSheet>
           <BottomNavigation
             label="ناوبری اصلی"
             items={[
@@ -638,31 +633,31 @@ export function Console() {
                 href: "/console",
                 label: "خانه",
                 icon: <House aria-hidden="true" />,
-                current: view === "home",
+                current: view === "home" && !creationOpen,
               },
               {
                 href: "/console/templates",
                 label: "قالب‌ها",
                 icon: <Box aria-hidden="true" />,
-                current: view === "templates" && !createSheet,
+                current: view === "templates" && !creationOpen,
               },
               {
                 href: "/console/create",
                 label: "ساخت",
                 icon: <SquarePlus aria-hidden="true" />,
-                current: view === "create" || createSheet,
+                current: creationOpen,
               },
               {
                 href: "/console/projects",
                 label: "پروژه‌ها",
                 icon: <Folder aria-hidden="true" />,
-                current: view === "projects",
+                current: view === "projects" && !creationOpen,
               },
               {
                 href: "/console/account",
                 label: "حساب",
                 icon: <User aria-hidden="true" />,
-                current: view === "account",
+                current: view === "account" && !creationOpen,
               },
             ]}
           />

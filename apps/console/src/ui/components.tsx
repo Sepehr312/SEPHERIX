@@ -392,10 +392,15 @@ export function Skeleton() {
 }
 
 type StateProps = { title: string; children: ReactNode; action?: ReactNode };
-export function EmptyState({ title, children, action }: StateProps) {
+export function EmptyState({
+  title,
+  children,
+  action,
+  heading: Heading = "h3",
+}: StateProps & { heading?: "h2" | "h3" }) {
   return (
     <div className="ds-state">
-      <h3>{title}</h3>
+      <Heading>{title}</Heading>
       <div>{children}</div>
       {action}
     </div>

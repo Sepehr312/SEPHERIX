@@ -1,4 +1,4 @@
-/* global document, getComputedStyle */
+/* global document, getComputedStyle, createImageBitmap, Blob */
 import console from "node:console";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -75,6 +75,56 @@ try {
   const screenshotDir = process.env.SEPHERIX_SCREENSHOTS;
   if (screenshotDir) await mkdir(screenshotDir, { recursive: true });
 
+  async function checkInputEdge(input) {
+    const box = await input.boundingBox();
+    assert.ok(box);
+    const pixels = await page.screenshot({
+      clip: {
+        x: Math.floor(box.x) - 2,
+        y: Math.floor(box.y + box.height / 2),
+        width: 8,
+        height: 1,
+      },
+      scale: "css",
+    });
+    const ratios = await page.evaluate(
+      async (bytes) => {
+        const bitmap = await createImageBitmap(
+          new Blob([new Uint8Array(bytes)]),
+        );
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const drawing = canvas.getContext("2d");
+        drawing.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        const rgba = drawing.getImageData(0, 0, canvas.width, 1).data;
+        function luminance(x) {
+          const linear = (value) => {
+            const srgb = value / 255;
+            return srgb <= 0.04045
+              ? srgb / 12.92
+              : ((srgb + 0.055) / 1.055) ** 2.4;
+          };
+          return (
+            0.2126 * linear(rgba[x * 4]) +
+            0.7152 * linear(rgba[x * 4 + 1]) +
+            0.0722 * linear(rgba[x * 4 + 2])
+          );
+        }
+        const edge = Math.min(luminance(2), luminance(3));
+        return [luminance(0), luminance(7)].map(
+          (adjacent) => (adjacent + 0.05) / (edge + 0.05),
+        );
+      },
+      [...pixels],
+    );
+    assert.ok(Math.min(...ratios) >= 3, `Input contrast: ${ratios.join(", ")}`);
+    return Math.min(...ratios);
+  }
+
+  const daylightRatios = [];
+
   async function checkLayout(name) {
     const main = page.getByRole("main");
     await main.getByRole("heading", { level: 1 }).waitFor();
@@ -145,6 +195,11 @@ try {
         );
         if (theme === "light") daytime = geometry;
         else assert.deepEqual(geometry, daytime, name + " at " + width);
+        if (theme === "light" && name === "projects") {
+          daylightRatios.push(
+            await checkInputEdge(page.getByRole("searchbox")),
+          );
+        }
         if (width === 390) {
           await page.evaluate(() => document.fonts.ready);
           const result = await new AxeBuilder({ page }).analyze();
@@ -191,14 +246,39 @@ try {
     "پروژه‌ها",
     "حساب",
   ]);
-  await page.getByRole("link", { name: "ساخت پروژه" }).click();
-
-  await checkLayout("create");
+  const sheet = page.getByRole("dialog", { name: "ساخت پروژه" });
+  const create = navigation.getByRole("link", { name: "ساخت", exact: true });
+  for (const trigger of [
+    page.getByRole("link", { name: "ساخت پروژه" }),
+    create,
+  ]) {
+    const before = page.url();
+    await trigger.focus();
+    await trigger.press("Enter");
+    await sheet.waitFor();
+    assert.equal(page.url(), before);
+    assert.equal(await sheet.getByText("پلتفرم", { exact: true }).count(), 0);
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    assert.equal(
+      await trigger.evaluate((element) => element === document.activeElement),
+      true,
+    );
+  }
+  await page.goto(origin + "/console/create/");
+  await sheet.waitFor();
+  await sheet.getByRole("button", { name: "بستن" }).click();
+  await page.waitForURL(origin + "/console");
+  await navigation.getByRole("link", { name: "پروژه‌ها" }).tap();
+  await checkLayout("projects-empty");
+  await page.getByRole("link", { name: "ساخت اولین پروژه" }).tap();
+  await sheet.waitFor();
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "hidden" });
   await navigation.getByRole("link", { name: "قالب‌ها" }).tap();
   await checkLayout("templates");
   const select = page.getByRole("button", { name: "انتخاب قالب" });
   await select.tap();
-  const sheet = page.getByRole("dialog", { name: "ساخت پروژه" });
   await sheet.waitFor();
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "hidden" });
@@ -225,6 +305,11 @@ try {
           bounds.x + bounds.width <= width &&
           bounds.y >= 0,
       );
+      if (theme === "light") {
+        for (const input of await sheet.getByRole("textbox").all()) {
+          daylightRatios.push(await checkInputEdge(input));
+        }
+      }
     }
     await page.setViewportSize({ width: 390, height: 780 });
     assert.deepEqual(
@@ -238,6 +323,9 @@ try {
     await sheet.getByRole("button", { name: "بستن" }).tap();
   }
   await select.tap();
+  await sheet.getByRole("button", { name: "ایجاد پیش‌نویس" }).click();
+  assert.equal(await sheet.locator("input:invalid").count(), 2);
+  assert.equal(requests.length, 0);
   await page.getByLabel("نام کسب‌وکار").fill("فروشگاه آزمایشی");
   await page.getByLabel("نام پروژه").fill(project.name);
   await page.getByRole("button", { name: "ایجاد پیش‌نویس" }).click();
@@ -247,6 +335,11 @@ try {
   assert.equal(requests.length, 2);
   assert.deepEqual(requests[0], requests[1]);
   await checkLayout("projects");
+  await create.click();
+  await sheet.getByText("ساخت پروژه در این حساب در دسترس نیست.").waitFor();
+  assert.equal(await sheet.getByRole("textbox").count(), 0);
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "hidden" });
   await page.getByRole("searchbox").fill("نام ناموجود");
   await page.getByText("پروژه‌ای پیدا نشد").waitFor();
   await page.getByRole("searchbox").clear();
@@ -293,6 +386,9 @@ try {
   assert.deepEqual(errors, []);
   console.log(
     "70 page layouts, 10 sheet layouts, 16 axe scans, touch, safe area and Console flows passed.",
+  );
+  console.log(
+    `Minimum rendered day input contrast: ${Math.min(...daylightRatios).toFixed(2)}:1 (${daylightRatios.length} samples).`,
   );
 } finally {
   await browser?.close();

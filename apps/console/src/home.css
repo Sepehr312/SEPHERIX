@@ -10,6 +10,7 @@
   --console-glow-position: 26% 65%;
   --console-control: rgb(218 235 253 / 62%);
   --console-control-edge: rgb(248 252 255 / 88%);
+  --console-input-edge: #3b5675;
   --console-control-shine: rgb(246 251 255 / 64%);
   --console-nav-bottom: calc(1.4rem + env(safe-area-inset-bottom));
   --console-nav-height: 4.95rem;
@@ -44,6 +45,7 @@
   --home-active-ink: #f1f6ff;
   --console-control: rgb(63 104 161 / 34%);
   --console-control-edge: rgb(182 216 255 / 64%);
+  --console-input-edge: var(--console-control-edge);
   --console-control-shine: rgb(168 206 255 / 34%);
 }
 
@@ -60,6 +62,7 @@
     --home-active-ink: #f1f6ff;
     --console-control: rgb(63 104 161 / 34%);
     --console-control-edge: rgb(182 216 255 / 64%);
+    --console-input-edge: var(--console-control-edge);
     --console-control-shine: rgb(168 206 255 / 34%);
   }
 }
