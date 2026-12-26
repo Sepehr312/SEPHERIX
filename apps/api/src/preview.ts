@@ -34,10 +34,11 @@ const fixtures = {
 function validateSnapshot(
   configuration: ResolvedConfiguration,
   projectType: ResolvedConfiguration["projectType"],
+  releaseRegistry: Pick<typeof registry, "resolve">,
 ) {
   const { templateRef, moduleRefs, themeRef, rendererRef, settings } =
     configuration;
-  const resolved = registry.resolve(
+  const resolved = releaseRegistry.resolve(
     { templateRef, moduleRefs, themeRef, rendererRef, settings },
     { purpose: "preview", storedProjectType: projectType },
   );
@@ -147,6 +148,7 @@ export function registerPreview(
     digest: string,
     idleSeconds: number,
   ) => Promise<string | null | undefined>,
+  releaseRegistry: Pick<typeof registry, "resolve"> = registry,
 ) {
   const cookie = (config.secure ? "__Host-" : "") + "sepherix_console";
   const onRequest = async (_request: FastifyRequest, reply: FastifyReply) => {
@@ -255,7 +257,11 @@ export function registerPreview(
           return fail(request, reply, 409, "DRAFT_REQUIRED");
         return fail(request, reply, 404, "PREVIEW_NOT_FOUND");
       }
-      validateSnapshot(snapshot.configuration, snapshot.projectType);
+      validateSnapshot(
+        snapshot.configuration,
+        snapshot.projectType,
+        releaseRegistry,
+      );
       if (!supportedModelVersions.includes(1))
         return fail(request, reply, 422, "MODEL_VERSION_UNSUPPORTED");
       const previewToken = randomBytes(32).toString("base64url");
@@ -268,6 +274,8 @@ export function registerPreview(
       );
       if (!result?.sessionValid)
         return fail(request, reply, 401, "SESSION_REQUIRED");
+      if (!result.scopeValid)
+        return fail(request, reply, 404, "PREVIEW_NOT_FOUND");
       if (!result.expiresAt) {
         reply.header("Retry-After", "60");
         return fail(request, reply, 429, "PREVIEW_LIMIT");
@@ -299,7 +307,7 @@ export function registerPreview(
       if (typeof token !== "string" || !tokenPattern.test(token))
         return fail(request, reply, 404, "PREVIEW_NOT_FOUND");
       const tokenDigest = digest(token);
-      const grant = await store.read(session, tokenDigest);
+      const grant = await store.read(session, tokenDigest, config.idleSeconds);
       if (!grant) return fail(request, reply, 404, "PREVIEW_NOT_FOUND");
       const scope = await tenancy.resolveOwnedProjectScope(
         session.userId,
@@ -316,12 +324,20 @@ export function registerPreview(
         grant.revision,
       );
       if (!snapshot) return fail(request, reply, 404, "PREVIEW_NOT_FOUND");
-      validateSnapshot(snapshot.configuration, snapshot.projectType);
+      validateSnapshot(
+        snapshot.configuration,
+        snapshot.projectType,
+        releaseRegistry,
+      );
       const content = model(snapshot.configuration);
       await tenancy.resolveOwnedProjectScope(session.userId, grant.projectId);
       if (!(await store.readSession(sessionDigest, config.idleSeconds)))
         return fail(request, reply, 401, "SESSION_REQUIRED");
-      const current = await store.read(session, tokenDigest);
+      const current = await store.read(
+        session,
+        tokenDigest,
+        config.idleSeconds,
+      );
       if (!current) return fail(request, reply, 404, "PREVIEW_NOT_FOUND");
       if (current.expired) return fail(request, reply, 410, "PREVIEW_EXPIRED");
       return {

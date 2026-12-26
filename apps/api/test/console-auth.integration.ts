@@ -6,6 +6,8 @@ import {
   randomUUID,
   sign,
 } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import test from "node:test";
 import { createRequire } from "node:module";
 import { Writable } from "node:stream";
@@ -30,11 +32,13 @@ import { createPreviewStorage } from "../src/db/preview.ts";
 import { registerPreview } from "../src/preview.ts";
 import { createRuntime } from "../src/runtime.ts";
 import {
+  initialCatalog,
   projectTypes,
   rendererRef,
   templateId,
   type ProjectType,
 } from "../src/registry/catalog.ts";
+import { createRegistry } from "../src/registry/registry.ts";
 import { createTelegramOidc } from "../src/telegram-oidc.ts";
 
 const origin = "https://console.example.invalid";
@@ -189,6 +193,8 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     await secondApi.close();
     await secondPool.end();
   });
+  let previewRegistry = createRegistry();
+  let previewRegistryFailure: Error | undefined;
   for (const api of [app, secondApi]) {
     const database = api === app ? pool : secondPool;
     api.register(async (scope) => {
@@ -203,6 +209,12 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
         tenancy,
         forge,
         sessions.touch,
+        {
+          resolve(selection, options) {
+            if (previewRegistryFailure) throw previewRegistryFailure;
+            return previewRegistry.resolve(selection, options);
+          },
+        },
       );
     });
   }
@@ -574,6 +586,258 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       historicalModel.json().storefront.displayName,
       history.rows[0]?.display_name,
     );
+    const setPhysicalRelease = (availability: "blocked" | "retired") => {
+      const entries = initialCatalog();
+      const release = entries.find(
+        ({ manifest }) =>
+          manifest.kind === "module" && manifest.id === "physical",
+      );
+      assert.ok(release);
+      release.availability = availability;
+      previewRegistry = createRegistry(entries);
+    };
+    const cacheControl = "private, no-store";
+    setPhysicalRelease("blocked");
+    for (const response of [
+      await read(historicalToken),
+      await issue(first.projectId),
+    ]) {
+      assert.equal(response.statusCode, 422);
+      assert.equal(response.json().code, "VERSION_BLOCKED");
+      assert.equal(response.headers["cache-control"], cacheControl);
+    }
+    setPhysicalRelease("retired");
+    const retiredModel = await read(historicalToken);
+    assert.equal(retiredModel.statusCode, 200);
+    assert.deepEqual(retiredModel.json(), historicalModel.json());
+
+    // A shared loopback proxy normally caches successful and cacheable error
+    // responses by URL, deliberately ignoring cookies for its cache key.
+    const cache = new Map<
+      string,
+      { status: number; body: string; control: string }
+    >();
+    const forwarded: string[] = [];
+    const proxy = createServer(async (request, response) => {
+      const url = request.url ?? "/";
+      try {
+        let result = cache.get(url);
+        if (!result) {
+          forwarded.push(url);
+          const originResponse = await fetch(address + url, {
+            headers: {
+              cookie: request.headers.cookie ?? "",
+              "x-preview-token": String(
+                request.headers["x-preview-token"] ?? "",
+              ),
+            },
+          });
+          result = {
+            status: originResponse.status,
+            body: await originResponse.text(),
+            control: originResponse.headers.get("cache-control") ?? "",
+          };
+          if (
+            [200, 404].includes(result.status) &&
+            !result.control
+              .split(",")
+              .some((directive) =>
+                ["private", "no-store"].includes(
+                  directive.trim().toLowerCase(),
+                ),
+              )
+          )
+            cache.set(url, result);
+        }
+        response
+          .writeHead(result.status, {
+            "Content-Type": "application/json",
+            "Cache-Control": result.control,
+          })
+          .end(result.body);
+      } catch {
+        response.writeHead(502).end();
+      }
+    });
+    try {
+      proxy.listen(0, "127.0.0.1");
+      await once(proxy, "listening");
+      const bound = proxy.address();
+      assert.ok(bound && typeof bound !== "string");
+      const proxyOrigin = "http://127.0.0.1:" + bound.port;
+      const modelUrl = "/api/preview/model";
+      for (let index = 0; index < 2; index++) {
+        const response = await fetch(proxyOrigin + "/health/live");
+        assert.equal(response.status, 200);
+        await response.text();
+      }
+      assert.equal(forwarded.filter((url) => url === "/health/live").length, 1);
+      const credentials = { "x-preview-token": historicalToken };
+      for (const [cookie, status] of [
+        [owner.headers.cookie, 200],
+        [other.headers.cookie, 404],
+        [owner.headers.cookie, 200],
+      ] as const) {
+        const response = await fetch(proxyOrigin + modelUrl, {
+          headers: { ...credentials, cookie },
+        });
+        assert.equal(response.status, status);
+        assert.equal(response.headers.get("cache-control"), cacheControl);
+        const body = await response.text();
+        assert.equal(body.includes(historicalToken), false);
+        if (status === 404)
+          assert.equal(JSON.parse(body).code, "PREVIEW_NOT_FOUND");
+        else assert.deepEqual(JSON.parse(body), historicalModel.json());
+      }
+      assert.equal(forwarded.filter((url) => url === modelUrl).length, 3);
+      assert.equal(cache.has(modelUrl), false);
+      for (const secret of [
+        historicalToken,
+        owner.headers.cookie.split("=")[1],
+        owner.headers["x-csrf-token"],
+      ]) {
+        assert.ok(secret);
+        assert.ok(forwarded.every((url) => !url.includes(secret)));
+      }
+    } finally {
+      proxy.close();
+      await once(proxy, "close");
+    }
+
+    const probe =
+      historicalToken +
+      "." +
+      owner.headers.cookie +
+      "." +
+      owner.headers["x-csrf-token"];
+    previewRegistryFailure = new Error(probe);
+    try {
+      const error = await read(historicalToken);
+      assert.equal(error.statusCode, 503);
+      assert.equal(error.json().code, "PREVIEW_UNAVAILABLE");
+      assert.equal(error.headers["cache-control"], cacheControl);
+      const query = await app.inject({
+        url: "/api/preview/model?token=" + historicalToken,
+        headers: owner.headers,
+      });
+      assert.equal(query.statusCode, 422);
+      assert.equal(query.headers["cache-control"], cacheControl);
+      for (const secret of [
+        historicalToken,
+        owner.headers.cookie.split("=")[1],
+        owner.headers["x-csrf-token"],
+      ]) {
+        assert.ok(secret);
+        assert.ok(!error.body.includes(secret) && !query.body.includes(secret));
+        assert.ok(records.every((line) => !line.includes(secret)));
+      }
+    } finally {
+      previewRegistryFailure = undefined;
+      previewRegistry = createRegistry();
+    }
+
+    const storage = createPreviewStorage(pool);
+    const actor = (user: typeof owner) => ({
+      userId: user.userId,
+      sessionDigest: hash(user.headers.cookie.split("=")[1] ?? "").digest(
+        "hex",
+      ),
+    });
+    const grantDigest = hash(historicalToken).digest("hex");
+    assert.equal(
+      (await pool.query("SELECT current_user")).rows[0]?.current_user,
+      "sepherix_runtime",
+    );
+    await assert.rejects(
+      pool.query("SELECT digest FROM sepherix.preview_grants"),
+      { code: "42501" },
+    );
+    await assert.rejects(
+      pool.query("INSERT INTO sepherix.preview_grants (digest) VALUES ($1)", [
+        grantDigest,
+      ]),
+      { code: "42501" },
+    );
+    assert.ok(await storage.read(actor(owner), grantDigest, auth.idleSeconds));
+    assert.equal(
+      await storage.read(actor(other), grantDigest, auth.idleSeconds),
+      undefined,
+    );
+    assert.equal(
+      await storage.read(
+        { ...actor(owner), userId: other.userId },
+        grantDigest,
+        auth.idleSeconds,
+      ),
+      undefined,
+    );
+    for (const user of [other, staff]) {
+      const digest = randomBytes(32).toString("hex");
+      assert.deepEqual(
+        await storage.issue(actor(user), first, 1, digest, auth.idleSeconds),
+        {
+          sessionValid: true,
+          scopeValid: false,
+          expiresAt: null,
+        },
+      );
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT 1 FROM sepherix.preview_grants WHERE digest = $1",
+            [digest],
+          )
+        ).rowCount,
+        0,
+      );
+    }
+    assert.deepEqual(
+      await storage.issue(
+        actor(owner),
+        { ...first, tenantId: foreign.tenantId },
+        1,
+        randomBytes(32).toString("hex"),
+        auth.idleSeconds,
+      ),
+      { sessionValid: true, scopeValid: false, expiresAt: null },
+    );
+
+    const issuer = await pool.connect();
+    try {
+      await issuer.query("BEGIN");
+      const { rows } = await issuer.query(
+        "SELECT * FROM sepherix.issue_preview_grant($1, $2, $3, $4, $5, $6, $7)",
+        [
+          actor(owner).sessionDigest,
+          auth.idleSeconds,
+          owner.userId,
+          randomBytes(32).toString("hex"),
+          first.tenantId,
+          first.projectId,
+          1,
+        ],
+      );
+      assert.ok(rows[0]?.expires_at);
+      // Revocation and ownership changes must wait for the issuance transaction.
+      await assert.rejects(
+        admin.query(
+          "SELECT 1 FROM sepherix.console_sessions WHERE digest = $1 FOR UPDATE NOWAIT",
+          [actor(owner).sessionDigest],
+        ),
+        { code: "55P03" },
+      );
+      await assert.rejects(
+        admin.query(
+          "SELECT 1 FROM sepherix.tenant_memberships WHERE tenant_id = $1 AND user_id = $2 FOR UPDATE NOWAIT",
+          [first.tenantId, owner.userId],
+        ),
+        { code: "55P03" },
+      );
+    } finally {
+      await issuer.query("ROLLBACK");
+      issuer.release();
+    }
+
     const currentDraft = (await get(first.projectId)).json();
     const attempts = await Promise.all(
       Array.from({ length: 6 }, (_, index) =>
@@ -686,6 +950,24 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     );
     try {
       assert.equal((await read(renewedToken)).statusCode, 404);
+      assert.equal(
+        await storage.read(
+          actor(owner),
+          hash(renewedToken).digest("hex"),
+          auth.idleSeconds,
+        ),
+        undefined,
+      );
+      assert.deepEqual(
+        await storage.issue(
+          actor(owner),
+          first,
+          1,
+          randomBytes(32).toString("hex"),
+          auth.idleSeconds,
+        ),
+        { sessionValid: true, scopeValid: false, expiresAt: null },
+      );
       assert.equal((await issue(first.projectId)).statusCode, 404);
     } finally {
       await admin.query(
@@ -699,7 +981,27 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       headers: owner.headers,
     });
     assert.equal(logout.statusCode, 204);
-    assert.equal((await read(renewedToken)).statusCode, 401);
+    const afterLogout = await read(renewedToken);
+    assert.equal(afterLogout.statusCode, 401);
+    assert.equal(afterLogout.headers["cache-control"], cacheControl);
+    assert.deepEqual(
+      await storage.issue(
+        actor(owner),
+        first,
+        1,
+        randomBytes(32).toString("hex"),
+        auth.idleSeconds,
+      ),
+      { sessionValid: false, scopeValid: false, expiresAt: null },
+    );
+    assert.equal(
+      await storage.read(
+        actor(owner),
+        hash(renewedToken).digest("hex"),
+        auth.idleSeconds,
+      ),
+      undefined,
+    );
     assert.equal((await get(first.projectId)).statusCode, 401);
     assert.equal((await put(first.projectId, update)).statusCode, 401);
   });
