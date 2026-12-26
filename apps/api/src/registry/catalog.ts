@@ -141,11 +141,11 @@ const themeSchema = closedObject({
   dark: palette,
 });
 
-const names = {
+export const templateDisplayNames = Object.freeze({
   physical: "فروشگاه محصولات فیزیکی",
   digital: "فروشگاه محصولات دیجیتال",
   services: "فروشگاه خدمات",
-};
+});
 const initialRange = ">=1.0.0 <2.0.0";
 const initialRelease = {
   version: "1.0.0",
@@ -168,7 +168,10 @@ export function initialCatalog(): CatalogEntry[] {
           module: { id: projectType, range: initialRange },
           theme: { id: "store-default", range: initialRange },
           settingsSchema: templateSchema,
-          defaults: { displayName: names[projectType], description: "" },
+          defaults: {
+            displayName: templateDisplayNames[projectType],
+            description: "",
+          },
         },
       },
       {

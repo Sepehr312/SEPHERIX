@@ -33,6 +33,7 @@ const issuer = "https://oauth.telegram.org";
 const clientId = "123456";
 const clientSecret = "synthetic-client-secret";
 const hash = (value: string) => createHash("sha256").update(value);
+const catalogUrl = "/api/console/registry/catalog";
 
 test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
   const browserTest = process.env.SEPHERIX_BROWSER_AUTH === "1";
@@ -357,6 +358,52 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     const actor = await session(first);
     const other = await session(second);
     assert.notEqual(actor.userId, other.userId);
+    const catalog = (headers: Record<string, string> = {}) =>
+      app.inject({ url: catalogUrl, headers });
+    assert.equal((await catalog()).statusCode, 401);
+    assert.equal(
+      (
+        await catalog({
+          cookie: "sepherix_buyer=fixture",
+          "x-role": "platform_admin",
+        })
+      ).statusCode,
+      401,
+    );
+    assert.equal(
+      (await catalog({ cookie: first, "sec-fetch-site": "cross-site" }))
+        .statusCode,
+      403,
+    );
+    const beforeBootstrap = await catalog({ cookie: second });
+    assert.equal(beforeBootstrap.statusCode, 200);
+    assert.equal(beforeBootstrap.headers["cache-control"], "no-store");
+    assert.match(
+      beforeBootstrap.headers["content-type"] ?? "",
+      /^application\/json/,
+    );
+    const publicOptions = beforeBootstrap.json<{
+      templates: {
+        projectType: string;
+        options: { moduleRef: { id: string } }[];
+      }[];
+    }>();
+    assert.deepEqual(Object.keys(publicOptions), ["templates"]);
+    assert.deepEqual(
+      publicOptions.templates.map(({ projectType, options }) => [
+        projectType,
+        options.map(({ moduleRef }) => moduleRef.id),
+      ]),
+      [
+        ["physical", ["physical"]],
+        ["digital", ["digital"]],
+        ["services", ["services"]],
+      ],
+    );
+    assert.doesNotMatch(
+      beforeBootstrap.body,
+      /"(?:settingsSchema|defaults|manifestSchemaVersion|rendererRange|coreRange|tenantId|projectId|userId|csrfToken)"/,
+    );
     const headers = { origin, cookie: first, "x-csrf-token": actor.csrfToken };
     const payload = {
       requestId: randomUUID(),
@@ -425,6 +472,25 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       canCreateFirstProject: false,
     });
     assert.deepEqual((await list(first)).json(), owned.json());
+    const otherProject = otherBootstrap.json<{ projectId: string }>();
+    const projectRows = async () =>
+      (
+        await admin.query(
+          "SELECT to_jsonb(p) AS project FROM sepherix.projects AS p WHERE id = ANY($1::uuid[]) ORDER BY id",
+          [[ids.projectId, otherProject.projectId]],
+        )
+      ).rows;
+    const beforeCatalogRead = await projectRows();
+    assert.equal(beforeCatalogRead.length, 2);
+    for (const cookie of [first, second]) {
+      const result = await app.inject({
+        url: `${catalogUrl}?tenantId=${ids.tenantId}&projectId=${ids.projectId}`,
+        headers: { cookie, "x-role": "owner" },
+      });
+      assert.equal(result.statusCode, 200);
+      assert.deepEqual(result.json(), publicOptions);
+    }
+    assert.deepEqual(await projectRows(), beforeCatalogRead);
     const audit = await admin.query(
       "SELECT correlation_id FROM sepherix.rbac_audit_events WHERE tenant_id = $1 AND action = 'tenant_created'",
       [ids.tenantId],
@@ -476,6 +542,10 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     const staffLogin = await begin(randomUUID(), {}, false, "192.0.2.41");
     const staffCookie = browserCookie(await finish(staffLogin), "session");
     const staff = await session(staffCookie);
+    assert.deepEqual(
+      (await catalog({ cookie: staffCookie })).json(),
+      publicOptions,
+    );
     const staffUrl = `/api/console/tenants/${ids.tenantId}/staff`;
     const staffHeaders = {
       origin,
@@ -683,6 +753,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     });
     assert.equal(logout.statusCode, 204);
     assert.equal((await list(first)).statusCode, 401);
+    assert.equal((await catalog({ cookie: first })).statusCode, 401);
     assert.match(
       String(logout.headers["set-cookie"]),
       /Max-Age=0|Expires=Thu, 01 Jan 1970/i,
@@ -923,6 +994,11 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
           [digest, created, seen, expiry],
         );
         assert.equal(
+          (await app.inject({ url: catalogUrl, headers: { cookie } }))
+            .statusCode,
+          401,
+        );
+        assert.equal(
           (
             await app.inject({
               url: "/api/console/session",
@@ -942,6 +1018,10 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       assert.equal(
         (await finish(await begin(bob))).headers.location,
         "/console?login=failed",
+      );
+      assert.equal(
+        (await app.inject({ url: catalogUrl, headers: { cookie } })).statusCode,
+        401,
       );
       assert.equal(
         (await app.inject({ url: "/api/console/session", headers: { cookie } }))
@@ -1219,6 +1299,14 @@ test("normal runtime registers the Console only with complete valid configuratio
   const disabled = createRuntime({}, false);
   t.after(() => Promise.all([local.app.close(), disabled.app.close()]));
   assert.equal((await disabled.app.inject("/console")).statusCode, 404);
+  assert.equal((await disabled.app.inject(catalogUrl)).statusCode, 404);
+  const catalog = await local.app.inject(catalogUrl);
+  assert.equal(catalog.statusCode, 401);
+  assert.deepEqual(catalog.json(), { error: "unauthenticated" });
+  assert.equal(
+    (await local.app.inject({ method: "HEAD", url: catalogUrl })).statusCode,
+    404,
+  );
   const page = await local.app.inject("/console");
   assert.equal(page.statusCode, 200);
   assert.match(page.body, /dir="rtl"/);

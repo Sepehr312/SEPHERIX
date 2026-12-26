@@ -12,6 +12,10 @@ import type { AuthConfig } from "./auth-config.ts";
 import type { ConsoleAuthStore } from "./db/console-auth.ts";
 import { createTenancy, TenantAccessError } from "./db/tenancy.ts";
 import { consoleHtml, consoleScript } from "./console-page.ts";
+import {
+  consoleCatalogSchema,
+  readConsoleCatalog,
+} from "./registry/console-catalog.ts";
 import { beginTelegramLogin, verifyTelegramLogin } from "./telegram-oidc.ts";
 
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -273,6 +277,18 @@ export async function registerConsole(
       if (actor) {
         return { project: await tenancy.readFirstOwnedProject(actor.userId) };
       }
+    },
+  );
+
+  app.get(
+    "/api/console/registry/catalog",
+    {
+      exposeHeadRoute: false,
+      schema: { response: { 200: consoleCatalogSchema } },
+    },
+    async (request, reply) => {
+      // The global catalog requires a Console session, including before bootstrap.
+      if (await principal(request, reply)) return readConsoleCatalog();
     },
   );
 
