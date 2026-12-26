@@ -32,6 +32,9 @@ importers:
       '@fastify/rate-limit':
         specifier: 10.3.0
         version: 10.3.0
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.16.0)(pg@8.16.3)
@@ -44,6 +47,9 @@ importers:
       pg:
         specifier: 8.16.3
         version: 8.16.3
+      semver:
+        specifier: 7.8.6
+        version: 7.8.6
     devDependencies:
       '@types/node':
         specifier: 22.19.3
@@ -51,6 +57,9 @@ importers:
       '@types/pg':
         specifier: 8.16.0
         version: 8.16.0
+      '@types/semver':
+        specifier: 7.7.1
+        version: 7.7.1
       drizzle-kit:
         specifier: 0.31.11
         version: 0.31.11
@@ -1057,6 +1066,9 @@ packages:
 
   '@types/react@19.2.7':
     resolution: {integrity: sha512-MWtvHrGZLFttgeEj28VXHxpmwYbor/ATPYbBfSFZEIRK0ecCFLl2Qo55z52Hss+UV9CRN7trSeq1zbgx7YDWWg==}
+
+  '@types/semver@7.7.1':
+    resolution: {integrity: sha512-FmgJfu+MOcQ370SD0ev7EI8TlCAfKYU+B4m5T3yXc1CiRN94g/SZPtsCkk506aUDtlMnFZvasDwHHUcZUEaYuA==}
 
   '@typescript-eslint/eslint-plugin@8.50.0':
     resolution: {integrity: sha512-O7QnmOXYKVtPrfYzMolrCTfkezCJS9+ljLdKW/+DCvRsc3UAz+sbH6Xcsv7p30+0OwUbeWfUDAQE0vpabZ3QLg==}
@@ -2729,6 +2741,8 @@ snapshots:
   '@types/react@19.2.7':
     dependencies:
       csstype: 3.2.4
+
+  '@types/semver@7.7.1': {}
 
   '@typescript-eslint/eslint-plugin@8.50.0(@typescript-eslint/parser@8.50.0(eslint@9.39.1(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.1(jiti@2.7.0))(typescript@5.9.3)':
     dependencies:
