@@ -1,6 +1,7 @@
 import pg from "pg";
 import { createTenancy } from "./db/tenancy.ts";
 import { createConsoleAuthStore } from "./db/console-auth.ts";
+import { createForgeStorage } from "./db/forge.ts";
 import { buildApp } from "./app.ts";
 import { readConfig } from "./config.ts";
 import { readAuthConfig } from "./auth-config.ts";
@@ -25,6 +26,7 @@ export function createRuntime(env: NodeJS.ProcessEnv, log = true) {
         oidc,
         createConsoleAuthStore(pool),
         tenancy,
+        createForgeStorage(pool),
       );
     });
   }

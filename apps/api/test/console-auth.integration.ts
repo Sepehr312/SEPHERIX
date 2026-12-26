@@ -22,10 +22,17 @@ import pg from "pg";
 import { buildApp } from "../src/app.ts";
 import { readAuthConfig } from "../src/auth-config.ts";
 import { registerConsole } from "../src/console-routes.ts";
+import { createForgeStorage } from "../src/db/forge.ts";
 import { readConfig } from "../src/config.ts";
 import { createConsoleAuthStore } from "../src/db/console-auth.ts";
 import { createTenancy } from "../src/db/tenancy.ts";
 import { createRuntime } from "../src/runtime.ts";
+import {
+  projectTypes,
+  rendererRef,
+  templateId,
+  type ProjectType,
+} from "../src/registry/catalog.ts";
 import { createTelegramOidc } from "../src/telegram-oidc.ts";
 
 const origin = "https://console.example.invalid";
@@ -56,6 +63,22 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     },
   });
   const app = buildApp(async () => {}, { stream });
+  let address: Promise<string> | undefined;
+  const listen = () => (address ??= app.listen({ host: "127.0.0.1", port: 0 }));
+  let dropDraftResponse = false;
+  app.addHook("onSend", async (request, reply, payload) => {
+    if (
+      dropDraftResponse &&
+      request.method === "PUT" &&
+      request.routeOptions.url === "/api/console/projects/:projectId/draft" &&
+      reply.statusCode === 200
+    ) {
+      dropDraftResponse = false;
+      reply.hijack();
+      reply.raw.destroy();
+    }
+    return payload;
+  });
   t.after(async () => {
     await app.close();
     await Promise.all([pool.end(), admin.end()]);
@@ -165,6 +188,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       oidc,
       createConsoleAuthStore(pool),
       createTenancy(pool),
+      createForgeStorage(pool),
     );
   });
 
@@ -228,6 +252,243 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
   }
   const alice = randomUUID();
   const bob = randomUUID();
+
+  await t.test("Forge Draft HTTP contract on PostgreSQL", async () => {
+    async function signInDraftActor() {
+      const cookie = browserCookie(
+        await finish(await begin(randomUUID(), {}, false, "192.0.2.71")),
+        "session",
+      );
+      const { userId, csrfToken } = await session(cookie);
+      return { userId, headers: { origin, cookie, "x-csrf-token": csrfToken } };
+    }
+    const owner = await signInDraftActor();
+    const other = await signInDraftActor();
+    const staff = await signInDraftActor();
+    const tenancy = createTenancy(pool);
+    const bootstrap = (userId: string) =>
+      tenancy.bootstrap(userId, {
+        requestId: randomUUID(),
+        tenantName: "Draft fixture",
+        projectName: "Draft fixture",
+      });
+    const first = await bootstrap(owner.userId);
+    const foreign = await bootstrap(other.userId);
+    await admin.query(
+      "INSERT INTO sepherix.tenant_memberships (tenant_id, user_id, role) VALUES ($1, $2, 'staff')",
+      [first.tenantId, staff.userId],
+    );
+    await admin.query(
+      `WITH audit_context AS MATERIALIZED (
+        SELECT set_config('sepherix.audit_actor_id', $1, true),
+               set_config('sepherix.audit_correlation_id', $2, true)
+      )
+      INSERT INTO sepherix.project_staff_assignments (tenant_id, project_id, user_id)
+      SELECT $3, $4, $5 FROM audit_context`,
+      [
+        owner.userId,
+        randomUUID(),
+        first.tenantId,
+        first.projectId,
+        staff.userId,
+      ],
+    );
+    const path = (id: string) => `/api/console/projects/${id}/draft`;
+    const selection = (type: ProjectType) => ({
+      templateRef: { id: templateId(type), version: "1.0.0" },
+      themeRef: { id: "store-default", version: "1.0.0" },
+      rendererRef,
+      moduleRefs: [{ id: type, version: "1.0.0" }],
+    });
+    const physical = { expectedRevision: 0, selection: selection("physical") };
+    const get = (id: string, headers: Record<string, string> = owner.headers) =>
+      app.inject({ url: path(id), headers });
+    const put = (
+      id: string,
+      payload: object,
+      headers: Record<string, string> = owner.headers,
+    ) => app.inject({ method: "PUT", url: path(id), headers, payload });
+
+    const empty = { revision: 0, projectType: null, configuration: null };
+    const legacy = await get(first.projectId);
+    assert.equal(legacy.statusCode, 200);
+    assert.equal(legacy.headers["cache-control"], "no-store");
+    assert.deepEqual(legacy.json(), empty);
+    assert.equal((await get(first.projectId, {})).statusCode, 401);
+    const invalidId = await get("invalid-id");
+    assert.equal(invalidId.statusCode, 422);
+    assert.equal(invalidId.json().fieldPath, "/projectId");
+    assert.equal(
+      (await put(first.projectId, physical, { origin })).statusCode,
+      401,
+    );
+    for (const headers of [
+      { ...owner.headers, origin: "https://other.invalid" },
+      { ...owner.headers, origin: "" },
+      { ...owner.headers, "x-csrf-token": "" },
+      { ...owner.headers, "x-csrf-token": other.headers["x-csrf-token"] },
+      { ...owner.headers, "sec-fetch-site": "cross-site" },
+    ]) {
+      assert.equal(
+        (await put(first.projectId, physical, headers)).statusCode,
+        403,
+      );
+    }
+    const missing = await get(randomUUID());
+    assert.equal(missing.statusCode, 404);
+    for (const [id, headers] of [
+      [foreign.projectId, owner.headers],
+      [first.projectId, other.headers],
+      [first.projectId, staff.headers],
+    ] as const) {
+      const denied = await get(id, { ...headers, "x-role": "owner" });
+      assert.equal(denied.statusCode, 404);
+      assert.equal(denied.body, missing.body);
+      const deniedWrite = await put(id, { tenantId: first.tenantId }, headers);
+      assert.equal(deniedWrite.statusCode, 404);
+      assert.equal(deniedWrite.body, missing.body);
+    }
+
+    for (const payload of [
+      {},
+      { ...physical, tenantId: first.tenantId, role: "owner" },
+      { ...physical, expectedRevision: "0" },
+      { ...physical, expectedRevision: -1 },
+      { ...physical, expectedRevision: 2_147_483_648 },
+      {
+        ...physical,
+        selection: {
+          ...physical.selection,
+          themeRef: { id: "unavailable", version: "1.0.0" },
+        },
+      },
+      {
+        ...physical,
+        selection: {
+          ...physical.selection,
+          settings: { template: { logoAssetId: randomUUID() } },
+        },
+      },
+      {
+        ...physical,
+        selection: {
+          ...physical.selection,
+          settings: { theme: { unknown: true } },
+        },
+      },
+    ]) {
+      const invalid = await put(first.projectId, payload);
+      assert.equal(invalid.statusCode, 422, invalid.body);
+      assert.equal(invalid.headers["cache-control"], "no-store");
+      assert.equal(typeof invalid.json().correlationId, "string");
+    }
+
+    for (const type of projectTypes) {
+      const id = type === "physical" ? first.projectId : randomUUID();
+      if (id !== first.projectId) {
+        await admin.query(
+          "INSERT INTO sepherix.projects (id, tenant_id, name) VALUES ($1, $2, 'Draft fixture')",
+          [id, first.tenantId],
+        );
+      }
+      const choice = selection(type);
+      const mixed = await put(id, {
+        expectedRevision: 0,
+        selection: {
+          ...choice,
+          moduleRefs: [
+            ...choice.moduleRefs,
+            ...selection(type === "physical" ? "digital" : "physical")
+              .moduleRefs,
+          ],
+        },
+      });
+      assert.equal(mixed.statusCode, 422, mixed.body);
+      assert.deepEqual((await get(id)).json(), empty);
+      const save = () => put(id, { expectedRevision: 0, selection: choice });
+      const results = await Promise.all([save(), save()]);
+      assert.deepEqual(
+        results.map((response) => response.statusCode).sort(),
+        [200, 409],
+      );
+      const saved = results.find((response) => response.statusCode === 200);
+      const conflict = results.find((response) => response.statusCode === 409);
+      assert.equal(conflict?.json().code, "DRAFT_REVISION_CONFLICT");
+      assert.ok(saved);
+      assert.equal(saved.headers["cache-control"], "no-store");
+      assert.equal(saved.json().revision, 1);
+      assert.equal(saved.json().projectType, type);
+      assert.deepEqual(Object.keys(saved.json()).sort(), [
+        "configuration",
+        "projectType",
+        "revision",
+      ]);
+      assert.deepEqual((await get(id)).json(), saved.json());
+      assert.equal(
+        (
+          await put(id, {
+            expectedRevision: 1,
+            selection: selection(type === "physical" ? "digital" : "physical"),
+          })
+        ).statusCode,
+        422,
+      );
+      assert.deepEqual((await get(id)).json(), saved.json());
+    }
+    assert.deepEqual(
+      (await get(foreign.projectId, other.headers)).json(),
+      empty,
+    );
+
+    const address = await listen();
+    const update = {
+      expectedRevision: 1,
+      selection: {
+        ...physical.selection,
+        settings: { template: { displayName: "Recovered draft" } },
+      },
+    };
+    dropDraftResponse = true;
+    await assert.rejects(
+      fetch(address + path(first.projectId), {
+        method: "PUT",
+        headers: { ...owner.headers, "content-type": "application/json" },
+        body: JSON.stringify(update),
+      }),
+      { message: "fetch failed" },
+    );
+    assert.equal(dropDraftResponse, false);
+    assert.equal((await put(first.projectId, update)).statusCode, 409);
+    const recovered = (await get(first.projectId)).json();
+    assert.equal(recovered.revision, 2);
+    assert.equal(
+      recovered.configuration.settings.template.displayName,
+      "Recovered draft",
+    );
+    const history = await admin.query<{
+      revision: number;
+      display_name: string;
+    }>(
+      `SELECT revision, configuration #>> '{settings,template,displayName}' AS display_name
+       FROM sepherix.forge_draft_revisions WHERE project_id = $1 ORDER BY revision`,
+      [first.projectId],
+    );
+    assert.deepEqual(
+      history.rows.map(({ revision }) => revision),
+      [1, 2],
+    );
+    assert.notEqual(history.rows[0]?.display_name, "Recovered draft");
+    assert.equal(history.rows[1]?.display_name, "Recovered draft");
+
+    const logout = await app.inject({
+      method: "POST",
+      url: "/auth/logout",
+      headers: owner.headers,
+    });
+    assert.equal(logout.statusCode, 204);
+    assert.equal((await get(first.projectId)).statusCode, 401);
+    assert.equal((await put(first.projectId, update)).statusCode, 401);
+  });
 
   await t.test(
     "login requires browser-bound state, unexpired challenge, PKCE and valid signed claims",
@@ -790,7 +1051,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
         "session",
       );
       const actor = await session(original);
-      const address = await app.listen({ host: "127.0.0.1", port: 0 });
+      const address = await listen();
       const script = await fetch(address + "/console.js");
       assert.equal(script.status, 200);
       const source = await script.text();
@@ -1187,6 +1448,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
                   browserOidc,
                   createConsoleAuthStore(pool),
                   createTenancy(pool),
+                  createForgeStorage(pool),
                 );
               });
               let dropBootstrapResponse = true;
@@ -1300,6 +1562,13 @@ test("normal runtime registers the Console only with complete valid configuratio
   t.after(() => Promise.all([local.app.close(), disabled.app.close()]));
   assert.equal((await disabled.app.inject("/console")).statusCode, 404);
   assert.equal((await disabled.app.inject(catalogUrl)).statusCode, 404);
+  const draftUrl = `/api/console/projects/${randomUUID()}/draft`;
+  assert.equal((await disabled.app.inject(draftUrl)).statusCode, 404);
+  assert.equal((await local.app.inject(draftUrl)).statusCode, 401);
+  assert.equal(
+    (await local.app.inject({ method: "HEAD", url: draftUrl })).statusCode,
+    404,
+  );
   const catalog = await local.app.inject(catalogUrl);
   assert.equal(catalog.statusCode, 401);
   assert.deepEqual(catalog.json(), { error: "unauthenticated" });

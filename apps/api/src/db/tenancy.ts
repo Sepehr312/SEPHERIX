@@ -119,6 +119,23 @@ export function createTenancy(pool: Pool) {
   }
 
   return {
+    resolveOwnedProjectScope(userId: string, projectId: string) {
+      return withUser(userId, async (tx) => {
+        const {
+          rows: [scope],
+        } = await tx.execute<{
+          tenantId: string;
+          projectId: string;
+        }>(sql`
+          SELECT tenant_id AS "tenantId", project_id AS "projectId"
+          FROM sepherix.console_project_list()
+          WHERE project_id = ${projectId}::uuid AND status IS NOT NULL
+        `);
+        if (!scope) throw new TenantAccessError("not_found");
+        return scope;
+      });
+    },
+
     listProjects(userId: string) {
       return withUser(userId, async (tx) => {
         const { rows } = await tx.execute<{

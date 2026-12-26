@@ -6,6 +6,8 @@ import { registry, RegistryError } from "../registry/registry.ts";
 import { forgeDraftRevisions, type projects } from "./schema.ts";
 import { TenantAccessError, withAuthorizationTransaction } from "./tenancy.ts";
 
+export const maxDraftRevision = 2_147_483_647;
+
 type ProjectScope = { tenantId: string; projectId: string };
 type DraftHead = Pick<
   typeof projects.$inferSelect,
@@ -22,7 +24,7 @@ function assertRevision(revision: number, minimum: number) {
   if (
     !Number.isInteger(revision) ||
     revision < minimum ||
-    revision > 2_147_483_647
+    revision > maxDraftRevision
   ) {
     throw new RangeError("Invalid draft revision");
   }
@@ -67,6 +69,8 @@ export function createForgeStorage(pool: Pool) {
               eq(forgeDraftRevisions.revision, requested),
             ),
           );
+        if (!snapshot && revision === undefined)
+          throw new TenantAccessError("not_found");
         return snapshot ?? null;
       });
     },
