@@ -46,7 +46,7 @@ function validateSnapshot(
     throw new RegistryError("INCOMPATIBLE_VERSION", "/");
 }
 
-function model(configuration: ResolvedConfiguration) {
+function model(configuration: ResolvedConfiguration, modelVersion: 1 | 2) {
   const { projectType, rendererRef, settings } = configuration;
   const { displayName, description } = settings.template;
   const { appearanceMode, light, dark } = settings.theme;
@@ -60,6 +60,15 @@ function model(configuration: ResolvedConfiguration) {
       light,
       dark,
       logoAsset: "sample-logo",
+      ...(modelVersion === 2
+        ? {
+            themeSchemaVersion: configuration.settingsSchemaVersions.theme,
+            glass:
+              configuration.settingsSchemaVersions.theme === 2
+                ? settings.theme.glass
+                : { enabled: false, intensity: 0 },
+          }
+        : {}),
     },
     catalog: {
       categories: [{ id: "sample-category", name: "نمونه‌ها" }],
@@ -262,13 +271,20 @@ export function registerPreview(
         snapshot.projectType,
         releaseRegistry,
       );
-      if (!supportedModelVersions.includes(1))
+      const modelVersion = supportedModelVersions.includes(2)
+        ? 2
+        : supportedModelVersions.includes(1) &&
+            snapshot.configuration.settingsSchemaVersions.theme === 1
+          ? 1
+          : undefined;
+      if (modelVersion === undefined)
         return fail(request, reply, 422, "MODEL_VERSION_UNSUPPORTED");
       const previewToken = randomBytes(32).toString("base64url");
       const result = await store.issue(
         { userId, sessionDigest },
         scope,
         revision,
+        modelVersion,
         digest(previewToken),
         config.idleSeconds,
       );
@@ -283,7 +299,7 @@ export function registerPreview(
       await tenancy.resolveOwnedProjectScope(userId, projectId);
       return reply.code(201).send({
         revision,
-        modelVersion: 1,
+        modelVersion,
         expiresAt: result.expiresAt.toISOString(),
         previewToken,
       });
@@ -316,7 +332,10 @@ export function registerPreview(
       if (scope.tenantId !== grant.tenantId)
         return fail(request, reply, 404, "PREVIEW_NOT_FOUND");
       if (grant.expired) return fail(request, reply, 410, "PREVIEW_EXPIRED");
-      if (grant.modelVersion !== 1 || grant.fixtureVersion !== 1)
+      if (
+        (grant.modelVersion !== 1 && grant.modelVersion !== 2) ||
+        grant.fixtureVersion !== 1
+      )
         return fail(request, reply, 422, "MODEL_VERSION_UNSUPPORTED");
       const snapshot = await forge.readDraft(
         { kind: "console", userId: session.userId },
@@ -329,7 +348,12 @@ export function registerPreview(
         snapshot.projectType,
         releaseRegistry,
       );
-      const content = model(snapshot.configuration);
+      if (
+        grant.modelVersion === 1 &&
+        snapshot.configuration.settingsSchemaVersions.theme !== 1
+      )
+        return fail(request, reply, 422, "MODEL_VERSION_UNSUPPORTED");
+      const content = model(snapshot.configuration, grant.modelVersion);
       await tenancy.resolveOwnedProjectScope(session.userId, grant.projectId);
       if (!(await store.readSession(sessionDigest, config.idleSeconds)))
         return fail(request, reply, 401, "SESSION_REQUIRED");

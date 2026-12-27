@@ -375,7 +375,13 @@ export async function registerConsole(
           Array.isArray(body) ||
           !("expectedRevision" in body) ||
           !("selection" in body) ||
-          Object.keys(body).length !== 2
+          Object.keys(body).some(
+            (key) =>
+              !["expectedRevision", "selection", "upgradeThemeSchema"].includes(
+                key,
+              ),
+          ) ||
+          ("upgradeThemeSchema" in body && body.upgradeThemeSchema !== true)
         ) {
           return invalid("INVALID_DRAFT_REQUEST", "/");
         }
@@ -389,7 +395,13 @@ export async function registerConsole(
           return invalid("INVALID_REVISION", "/expectedRevision");
         }
         return draftDto(
-          await forge.saveDraft(actor, scope, expectedRevision, selection),
+          await forge.saveDraft(
+            actor,
+            scope,
+            expectedRevision,
+            selection,
+            "upgradeThemeSchema" in body,
+          ),
         );
       } catch (error) {
         if (error instanceof TenantAccessError)

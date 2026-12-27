@@ -214,3 +214,56 @@ export function initialCatalog(): CatalogEntry[] {
   });
   return structuredClone(entries);
 }
+
+/** Staged releases for backend integration before a compatible renderer ships. */
+export const rendererV2Ref = Object.freeze({
+  id: rendererRef.id,
+  version: "1.1.0",
+});
+
+export function themeV2Catalog(): CatalogEntry[] {
+  const entries = initialCatalog();
+  const staged = entries.flatMap(({ manifest }): CatalogEntry[] => {
+    switch (manifest.kind) {
+      case "module":
+        return [];
+      case "template":
+        return [
+          {
+            manifest: {
+              ...manifest,
+              version: "1.1.0",
+              rendererRange: "=1.1.0",
+              theme: { id: "store-default", range: "=2.0.0" },
+            },
+          },
+        ];
+      case "theme":
+        return [
+          {
+            manifest: {
+              ...manifest,
+              version: "2.0.0",
+              settingsSchemaVersion: 2,
+              templateRange: "=1.1.0",
+              rendererRange: "=1.1.0",
+              settingsSchema: closedObject({
+                appearanceMode: { enum: ["light", "dark", "auto"] },
+                light: palette,
+                dark: palette,
+                glass: closedObject({
+                  enabled: { type: "boolean" },
+                  intensity: { type: "integer", minimum: 0, maximum: 100 },
+                }),
+              }),
+              defaults: {
+                ...manifest.defaults,
+                glass: { enabled: false, intensity: 0 },
+              },
+            },
+          },
+        ];
+    }
+  });
+  return [...entries, ...staged];
+}

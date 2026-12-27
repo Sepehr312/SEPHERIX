@@ -24,6 +24,7 @@ export function createPreviewStorage(pool: Pool) {
       session: Session,
       scope: Scope,
       revision: number,
+      modelVersion: 1 | 2,
       digest: string,
       idleSeconds: number,
     ) {
@@ -36,7 +37,7 @@ export function createPreviewStorage(pool: Pool) {
       }>(
         `SELECT session_valid AS "sessionValid", scope_valid AS "scopeValid",
            expires_at AS "expiresAt"
-           FROM sepherix.issue_preview_grant($1, $2, $3, $4, $5, $6, $7)`,
+           FROM sepherix.issue_preview_grant($1, $2, $3, $4, $5, $6, $7, $8)`,
         [
           session.sessionDigest,
           idleSeconds,
@@ -45,6 +46,7 @@ export function createPreviewStorage(pool: Pool) {
           scope.tenantId,
           scope.projectId,
           revision,
+          modelVersion,
         ],
       );
       return result;

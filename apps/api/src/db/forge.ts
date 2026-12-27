@@ -30,7 +30,10 @@ function assertRevision(revision: number, minimum: number) {
   }
 }
 
-export function createForgeStorage(pool: Pool) {
+export function createForgeStorage(
+  pool: Pool,
+  releaseRegistry: Pick<typeof registry, "resolve"> = registry,
+) {
   function withOwnerProject<T>(
     actor: ConsolePrincipal,
     scope: ProjectScope,
@@ -80,14 +83,33 @@ export function createForgeStorage(pool: Pool) {
       scope: ProjectScope,
       expectedRevision: number,
       selection: unknown,
+      upgradeThemeSchema = false,
     ) {
       return withOwnerProject(actor, scope, async (tx, project) => {
         assertRevision(expectedRevision, 0);
         if ((project.draftRevision ?? 0) !== expectedRevision)
           throw new DraftConflictError();
-        const configuration = registry.resolve(selection, {
+        const configuration = releaseRegistry.resolve(selection, {
           storedProjectType: project.projectType ?? undefined,
         });
+        if (
+          configuration.settingsSchemaVersions.theme === 2 &&
+          project.draftRevision !== null &&
+          !upgradeThemeSchema
+        ) {
+          const [head] = await tx
+            .select({ configuration: forgeDraftRevisions.configuration })
+            .from(forgeDraftRevisions)
+            .where(
+              and(
+                eq(forgeDraftRevisions.tenantId, scope.tenantId),
+                eq(forgeDraftRevisions.projectId, scope.projectId),
+                eq(forgeDraftRevisions.revision, project.draftRevision),
+              ),
+            );
+          if (head?.configuration.settingsSchemaVersions.theme !== 2)
+            throw new RegistryError("INVALID_SELECTION", "/upgradeThemeSchema");
+        }
         if (configuration.settings.template.logoAssetId !== undefined) {
           throw new RegistryError(
             "INVALID_SETTING",

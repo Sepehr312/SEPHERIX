@@ -6,6 +6,8 @@ import {
   initialCatalog,
   projectTypes,
   rendererRef,
+  rendererV2Ref,
+  themeV2Catalog,
   templateId,
 } from "../src/registry/catalog.ts";
 import type { ProjectType } from "../src/registry/catalog.ts";
@@ -442,4 +444,73 @@ test("Registry hides retired releases from new selections and denies blocked rel
     () => current.resolve(selection("digital"), { purpose: "preview" }),
     "VERSION_BLOCKED",
   );
+});
+
+test("staged Theme Schema 2 validates complete palettes and excludes V2 from the live registry", () => {
+  const staged = createRegistry(themeV2Catalog(), [rendererRef, rendererV2Ref]);
+  const light = {
+    surface: "#ffffff",
+    text: "#181818",
+    accent: "#15356f",
+    onAccent: "#ffffff",
+  };
+  const dark = {
+    surface: "#181818",
+    text: "#ffffff",
+    accent: "#b8ceff",
+    onAccent: "#181818",
+  };
+  for (const type of projectTypes) {
+    const legacy = selection(type);
+    const v2 = {
+      ...legacy,
+      rendererRef: rendererV2Ref,
+      templateRef: ref(templateId(type), "1.1.0"),
+      themeRef: ref("store-default", "2.0.0"),
+    };
+    rejects(() => registry.resolve(v2), "VERSION_UNAVAILABLE");
+    assert.deepEqual(staged.resolve(legacy), registry.resolve(legacy));
+    assert.deepEqual(staged.resolve(v2).settings.theme.glass, {
+      enabled: false,
+      intensity: 0,
+    });
+    rejects(
+      () => staged.resolve({ ...v2, rendererRef }),
+      "INCOMPATIBLE_VERSION",
+      "/rendererRef",
+    );
+    const theme = {
+      appearanceMode: "dark",
+      light,
+      dark,
+      glass: { enabled: true, intensity: 100 },
+    };
+    const resolved = staged.resolve({ ...v2, settings: { theme } });
+    assert.equal(resolved.settingsSchemaVersions.theme, 2);
+    assert.deepEqual(resolved.settings.theme.light, {
+      ...light,
+      accent: "#15356F",
+      surface: "#FFFFFF",
+      onAccent: "#FFFFFF",
+    });
+    for (const invalid of [
+      { ...theme, appearanceMode: "system" },
+      { ...theme, glass: null },
+      { ...theme, glass: { enabled: true, intensity: -1 } },
+      { ...theme, glass: { enabled: true, intensity: 101 } },
+      { ...theme, glass: { enabled: true, intensity: 1.5 } },
+      { ...theme, glass: { enabled: "true", intensity: 50 } },
+      { ...theme, glass: { enabled: true, intensity: 0, css: "blur(10px)" } },
+      { ...theme, light: { ...light, surface: "#fff" } },
+      { ...theme, light: { ...light, text: light.surface } },
+      { ...theme, dark: { ...dark, onAccent: dark.accent } },
+      { ...theme, dark: { ...dark, accent: "url(https://invalid.test)" } },
+      { light },
+    ]) {
+      rejects(
+        () => staged.resolve({ ...v2, settings: { theme: invalid } }),
+        "INVALID_SETTING",
+      );
+    }
+  }
 });
