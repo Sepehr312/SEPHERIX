@@ -105,15 +105,7 @@ function model(configuration: ResolvedConfiguration, modelVersion: 1 | 2 | 3) {
     ],
   };
   const navigation =
-    themeV3 &&
-    effectiveNavigation(
-      themeV3.navigation,
-      previewRoutes.filter((route) => {
-        if (route === "categories") return catalog.categories.length > 0;
-        if (route === "cart") return catalog.items.length > 0;
-        return true;
-      }),
-    );
+    themeV3 && effectiveNavigation(themeV3.navigation, previewRoutes);
   const common = {
     rendererRef,
     storefront: {
