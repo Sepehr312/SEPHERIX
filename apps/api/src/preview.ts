@@ -11,6 +11,25 @@ import {
   type ResolvedConfiguration,
 } from "./registry/registry.ts";
 
+import {
+  effectiveNavigation,
+  previewRoutes,
+  type ThemeV3Snapshot,
+} from "./registry/theme-v3.ts";
+
+function compatibleModels(schemaVersion: number): readonly (1 | 2 | 3)[] {
+  switch (schemaVersion) {
+    case 1:
+      return [2, 1];
+    case 2:
+      return [2];
+    case 3:
+      return [3];
+    default:
+      return [];
+  }
+}
+
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const digest = (value: string) =>
@@ -38,19 +57,63 @@ function validateSnapshot(
 ) {
   const { templateRef, moduleRefs, themeRef, rendererRef, settings } =
     configuration;
+  const storedThemeV3 =
+    configuration.settingsSchemaVersions.theme === 3
+      ? (settings.theme as ThemeV3Snapshot)
+      : undefined;
+  const editableSettings = storedThemeV3
+    ? {
+        ...settings,
+        theme: {
+          sourcePreset: storedThemeV3.sourcePreset,
+          globalOverrides: storedThemeV3.globalOverrides,
+          components: storedThemeV3.components,
+          navigation: storedThemeV3.navigation,
+        },
+      }
+    : settings;
   const resolved = releaseRegistry.resolve(
-    { templateRef, moduleRefs, themeRef, rendererRef, settings },
-    { purpose: "preview", storedProjectType: projectType },
+    {
+      templateRef,
+      moduleRefs,
+      themeRef,
+      rendererRef,
+      settings: editableSettings,
+    },
+    { purpose: "preview", storedProjectType: projectType, storedThemeV3 },
   );
   if (!isDeepStrictEqual(configuration, resolved))
     throw new RegistryError("INCOMPATIBLE_VERSION", "/");
 }
 
-function model(configuration: ResolvedConfiguration, modelVersion: 1 | 2) {
+function model(configuration: ResolvedConfiguration, modelVersion: 1 | 2 | 3) {
   const { projectType, rendererRef, settings } = configuration;
   const { displayName, description } = settings.template;
-  const { appearanceMode, light, dark } = settings.theme;
+  const themeV3 =
+    modelVersion === 3 ? (settings.theme as ThemeV3Snapshot) : undefined;
+  const { appearanceMode, light, dark } = themeV3?.resolved ?? settings.theme;
   const fixture = fixtures[projectType];
+  const catalog = {
+    categories: [{ id: "sample-category", name: "نمونه‌ها" }],
+    items: [
+      {
+        id: "sample-item",
+        categoryId: "sample-category",
+        name: fixture.name,
+        asset: "sample-item",
+      },
+    ],
+  };
+  const navigation =
+    themeV3 &&
+    effectiveNavigation(
+      themeV3.navigation,
+      previewRoutes.filter((route) => {
+        if (route === "categories") return catalog.categories.length > 0;
+        if (route === "cart") return catalog.items.length > 0;
+        return true;
+      }),
+    );
   const common = {
     rendererRef,
     storefront: {
@@ -60,6 +123,15 @@ function model(configuration: ResolvedConfiguration, modelVersion: 1 | 2) {
       light,
       dark,
       logoAsset: "sample-logo",
+      ...(themeV3 && navigation
+        ? {
+            themeSchemaVersion: 3,
+            glassIntensity: themeV3.resolved.glassIntensity,
+            components: themeV3.resolved.components,
+            navigation: navigation.items,
+            navigationStatus: navigation.status,
+          }
+        : {}),
       ...(modelVersion === 2
         ? {
             themeSchemaVersion: configuration.settingsSchemaVersions.theme,
@@ -70,17 +142,7 @@ function model(configuration: ResolvedConfiguration, modelVersion: 1 | 2) {
           }
         : {}),
     },
-    catalog: {
-      categories: [{ id: "sample-category", name: "نمونه‌ها" }],
-      items: [
-        {
-          id: "sample-item",
-          categoryId: "sample-category",
-          name: fixture.name,
-          asset: "sample-item",
-        },
-      ],
-    },
+    catalog,
   };
   switch (projectType) {
     case "physical":
@@ -271,12 +333,9 @@ export function registerPreview(
         snapshot.projectType,
         releaseRegistry,
       );
-      const modelVersion = supportedModelVersions.includes(2)
-        ? 2
-        : supportedModelVersions.includes(1) &&
-            snapshot.configuration.settingsSchemaVersions.theme === 1
-          ? 1
-          : undefined;
+      const modelVersion = compatibleModels(
+        snapshot.configuration.settingsSchemaVersions.theme,
+      ).find((version) => supportedModelVersions.includes(version));
       if (modelVersion === undefined)
         return fail(request, reply, 422, "MODEL_VERSION_UNSUPPORTED");
       const previewToken = randomBytes(32).toString("base64url");
@@ -333,7 +392,9 @@ export function registerPreview(
         return fail(request, reply, 404, "PREVIEW_NOT_FOUND");
       if (grant.expired) return fail(request, reply, 410, "PREVIEW_EXPIRED");
       if (
-        (grant.modelVersion !== 1 && grant.modelVersion !== 2) ||
+        (grant.modelVersion !== 1 &&
+          grant.modelVersion !== 2 &&
+          grant.modelVersion !== 3) ||
         grant.fixtureVersion !== 1
       )
         return fail(request, reply, 422, "MODEL_VERSION_UNSUPPORTED");
@@ -349,8 +410,9 @@ export function registerPreview(
         releaseRegistry,
       );
       if (
-        grant.modelVersion === 1 &&
-        snapshot.configuration.settingsSchemaVersions.theme !== 1
+        !compatibleModels(
+          snapshot.configuration.settingsSchemaVersions.theme,
+        ).includes(grant.modelVersion)
       )
         return fail(request, reply, 422, "MODEL_VERSION_UNSUPPORTED");
       const content = model(snapshot.configuration, grant.modelVersion);

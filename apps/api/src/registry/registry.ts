@@ -1,6 +1,8 @@
 import { Ajv } from "ajv";
 import type { ValidateFunction } from "ajv";
 import semver from "semver";
+import { contrast } from "./contrast.ts";
+import { resolveThemeV3, type ThemeV3Snapshot } from "./theme-v3.ts";
 
 import {
   closedObject,
@@ -56,6 +58,7 @@ interface Selection {
 
 interface ResolveContext {
   storedProjectType?: ProjectType;
+  storedThemeV3?: Settings;
   purpose?: "new" | "existing" | "preview";
 }
 
@@ -127,23 +130,6 @@ function sameRef(left: ReleaseRef, right: ReleaseRef) {
   return left.id === right.id && left.version === right.version;
 }
 
-function luminance(color: string) {
-  const linear = (start: number) => {
-    const channel = Number.parseInt(color.slice(start, start + 2), 16) / 255;
-    return channel <= 0.04045
-      ? channel / 12.92
-      : ((channel + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5);
-}
-
-function contrast(left: unknown, right: unknown) {
-  if (typeof left !== "string" || typeof right !== "string") return false;
-  const a = luminance(left);
-  const b = luminance(right);
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5;
-}
-
 function isSettings(value: unknown): value is Settings {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -153,7 +139,7 @@ function validateSemantics(
   settings: Settings,
   path: string,
 ) {
-  if (manifest.kind === "theme") {
+  if (manifest.kind === "theme" && manifest.settingsSchemaVersion !== 3) {
     for (const mode of ["light", "dark"]) {
       const palette = settings[mode];
       if (
@@ -410,6 +396,33 @@ export function createRegistry(
         throw new RegistryError("INVALID_SETTING", "/settings/modules");
       }
 
+      let themeSettings: Settings;
+      if (theme.settingsSchemaVersion === 3) {
+        const edits = normalize(
+          themeRelease,
+          input.settings?.theme,
+          "/settings/theme",
+        );
+        const previous = context.storedThemeV3 as ThemeV3Snapshot | undefined;
+        const result = resolveThemeV3(
+          edits,
+          template.projectType,
+          template.previewRoutes ?? [],
+          previous,
+        );
+        if (!result.snapshot)
+          throw new RegistryError(
+            "INVALID_SETTING",
+            "/settings/theme" + result.error,
+          );
+        themeSettings = result.snapshot;
+      } else {
+        themeSettings = normalize(
+          themeRelease,
+          input.settings?.theme,
+          "/settings/theme",
+        );
+      }
       return {
         configSchemaVersion: 1,
         projectType: template.projectType,
@@ -429,11 +442,7 @@ export function createRegistry(
             input.settings?.template,
             "/settings/template",
           ),
-          theme: normalize(
-            themeRelease,
-            input.settings?.theme,
-            "/settings/theme",
-          ),
+          theme: themeSettings,
           modules: {
             [domain.id]: normalize(
               moduleRelease,

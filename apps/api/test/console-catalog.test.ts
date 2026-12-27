@@ -98,7 +98,7 @@ test("Console Registry catalog advertises only complete compatible version combi
     { manifest: { ...theme, version: "1.1.0" }, availability: "blocked" },
     { manifest: { ...theme, version: "1.2.0", templateRange: ">=2.0.0" } },
     { manifest: { ...theme, version: "1.3.0", rendererRange: ">=2.0.0" } },
-    { manifest: { ...theme, version: "1.4.0", settingsSchemaVersion: 3 } },
+    { manifest: { ...theme, version: "1.4.0", settingsSchemaVersion: 2 } },
   ]);
   const { templates } = readConsoleCatalog(withVersions);
   assert.equal(templates.length, 3);
@@ -116,9 +116,9 @@ test("Console Registry catalog advertises only complete compatible version combi
     ]),
     [
       ["1.0.0", "1.0.0", 1, 1],
-      ["1.0.0", "1.4.0", 1, 3],
+      ["1.0.0", "1.4.0", 1, 2],
       ["1.1.0", "1.0.0", 2, 1],
-      ["1.1.0", "1.4.0", 2, 3],
+      ["1.1.0", "1.4.0", 2, 2],
     ],
   );
   for (const { templateRef, options } of templates) {
