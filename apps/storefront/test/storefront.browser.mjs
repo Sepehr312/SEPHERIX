@@ -140,7 +140,7 @@ try {
   base = `http://127.0.0.1:${server.httpServer.address().port}/`;
   browser = await chromium.launch({ channel: process.env.SEPHERIX_BROWSER });
   for (const [preset, landmark, shop, product] of [
-    ["essential", ".banner", "نوشتار", "خودنویس"],
+    ["essential", ".banner", "نوشتار", "خودکار"],
     ["premium", ".premium-feature", "آورا", "مرطوب‌کننده"],
     ["marketplace", ".preset-notice", "تک‌زون", "موبایل"],
     ["campaign", ".campaign-rail", "استایل‌نو", "هودی"],
@@ -168,6 +168,31 @@ try {
             );
           const nav = page.getByRole("navigation");
           assert.equal(await nav.getByRole("button").count(), 3);
+          if (preset === "essential") {
+            const account = page.getByRole("button", { name: /حساب کاربری/ });
+            const notifications = page.getByRole("button", {
+              name: /اعلان‌ها/,
+            });
+            assert(await account.isDisabled());
+            assert(await notifications.isDisabled());
+            assert(
+              (await account.boundingBox()).x >
+                (await notifications.boundingBox()).x,
+            );
+            const favorites = await page
+              .getByRole("button", { name: /علاقه‌مندی/ })
+              .all();
+            assert.equal(favorites.length, 2);
+            for (const favorite of favorites)
+              assert(await favorite.isDisabled());
+            assert.equal(
+              await page
+                .locator(".product-copy")
+                .first()
+                .evaluate((element) => getComputedStyle(element).textAlign),
+              "start",
+            );
+          }
           const position = await nav.boundingBox();
           await page.locator(".store-signature").scrollIntoViewIfNeeded();
           assert.deepEqual(await nav.boundingBox(), position);
@@ -188,6 +213,14 @@ try {
             await page.getByRole("button", { name: /افزودن موبایل/ }).click();
             await page
               .getByRole("button", { name: "سبد خرید، ۱ کالا" })
+              .waitFor();
+          }
+          if (preset === "essential") {
+            await page.getByRole("button", { name: /افزودن خودکار/ }).click();
+            await nav.getByRole("button", { name: "سبد", exact: true }).click();
+            await page
+              .getByRole("status")
+              .filter({ hasText: "۱ کالا در سبد آزمایشی" })
               .waitFor();
           }
         },
@@ -215,6 +248,14 @@ try {
       "?preset=essential",
       async (page) => {
         const nav = page.getByRole("navigation");
+        const banner = page.locator(".banner").first();
+        const photo = await banner
+          .locator(".essential-reference-photo")
+          .boundingBox();
+        const title = await banner.getByRole("heading").boundingBox();
+        const action = await banner.getByRole("button").boundingBox();
+        assert(title.x >= photo.x + photo.width * 0.6);
+        assert(action.y + action.height <= photo.y + photo.height);
         await page
           .getByRole("combobox", { name: "ترتیب ناوبری پایین" })
           .selectOption(String((count - 3) * 6));
@@ -226,7 +267,7 @@ try {
         );
         await nav.getByRole("button", { name: "جست‌وجو", exact: true }).click();
         const searchbox = page.getByRole("searchbox");
-        await searchbox.fill("خودنویس");
+        await searchbox.fill("خودکار");
         assert.equal(await page.locator(".products li").count(), 1);
         if (count === 5) {
           await nav

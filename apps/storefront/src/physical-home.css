@@ -112,7 +112,24 @@
   }
   & .preset-heading h1 {
     font-size: 25px;
-    font-weight: 850;
+    font-weight: 900;
+    margin-inline-start: -24px;
+  }
+  & .preset-heading button:disabled {
+    color: var(--ink);
+    opacity: 1;
+    cursor: default;
+    translate: 0 -5px;
+  }
+  & .preset-heading button:first-child:disabled {
+    translate: 7px -5px;
+  }
+  & .preset-heading button svg {
+    stroke-width: 1.65;
+  }
+  & .preset-heading h1 svg {
+    fill: currentColor;
+    stroke-width: 1.2;
   }
   & .preset-heading p {
     margin-block-start: 4px;
@@ -124,7 +141,7 @@
   }
   & .search input {
     min-block-size: 38px;
-    font-size: 12px;
+    font-size: 13px;
   }
   & .search svg {
     inline-size: 18px;
@@ -142,33 +159,75 @@
     inline-size: 64%;
     mask-image: linear-gradient(to right, black 86%, transparent);
   }
+  & .banner:has(.essential-reference-photo) {
+    min-block-size: 0;
+    aspect-ratio: 390 / 213;
+  }
+  & .banner .essential-reference-photo {
+    inline-size: 100%;
+    min-block-size: 0;
+    object-fit: fill;
+    mask-image: none;
+  }
+  & .banner:has(.essential-reference-photo) .banner-copy {
+    color: #172016;
+    padding-inline-end: 0;
+  }
+  & .banner:has(.essential-reference-photo) h2 {
+    white-space: pre-line;
+  }
   & .banner-copy {
     inline-size: 44%;
-    gap: 8px;
+    gap: 9px;
     padding: 12px 14px;
-    translate: 0 -7px;
+    translate: 0 -9px;
   }
   & .banner h2 {
-    font-size: 21px;
-    font-weight: 850;
+    font-size: clamp(16px, 4.875vw, 19px);
+    font-weight: 900;
     line-height: 1.35;
   }
   & .banner-copy p {
     font-size: 13px;
+    font-weight: 550;
   }
   & .banner .action {
     min-block-size: 44px;
-    border-block: 6px solid transparent;
-    border-radius: 16px;
-    background-clip: padding-box;
-    padding-inline: 10px;
+    margin-block-start: 7px;
+    padding-inline: 12px;
     font-size: 12px;
+    font-weight: 750;
+  }
+  & .banner .action,
+  & .section-heading button {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  & .banner .action svg,
+  & .section-heading button svg {
+    inline-size: 10px;
+    block-size: 10px;
+    flex: none;
   }
   & .campaign-pages {
-    margin-block: -33px 0;
+    margin-block: -31px -2px;
+    padding-inline-end: 22px;
   }
   & .campaign-pages button {
-    inline-size: 22px;
+    inline-size: 44px;
+  }
+  & .campaign-pages button:first-child::before {
+    translate: -10px;
+  }
+  & .campaign-pages button:last-child::before {
+    translate: 10px;
+  }
+  & .campaign-pages button[aria-pressed="false"]::before {
+    inline-size: 17px;
+    border-radius: 99px;
+    background: white;
+    opacity: 0.85;
   }
   & .category-list {
     padding-block: 0 7px;
@@ -186,16 +245,17 @@
     font-weight: 750;
   }
   & .category-list svg {
-    inline-size: 30px;
-    block-size: 30px;
+    inline-size: 34px;
+    block-size: 34px;
     color: var(--accent);
     stroke-width: 1.35;
+    margin-block-end: 0.45rem;
   }
   & .section-heading {
     padding-inline: 3px;
   }
   & .section-heading h2 {
-    font-weight: 850;
+    font-weight: 900;
   }
   & .section-heading button {
     font-size: 12px;
@@ -204,22 +264,75 @@
     gap: 14px;
   }
   & .products article {
+    position: relative;
     overflow: clip;
     padding: 1px;
   }
+  & .products .surface {
+    --line: 1px solid color-mix(in srgb, var(--ink) 10%, var(--surface));
+  }
   & .product-image {
-    aspect-ratio: 1.33;
-    object-fit: fill;
+    aspect-ratio: 176 / 131;
+    object-fit: cover;
+  }
+  & .preview-favorite {
+    position: absolute;
+    inset: 0 auto auto 0;
+    inline-size: 44px;
+    min-block-size: 36px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #141615;
+    opacity: 1;
+  }
+  & .preview-favorite svg {
+    inline-size: 20px;
+    block-size: 20px;
+    padding: 1px;
+    border-radius: 50%;
+    background: #fff;
+    stroke-width: 1.75;
   }
   & .product-copy {
-    padding: 5px 6px 3px;
+    padding: 5px 11px 0;
+    text-align: start;
+  }
+  & .product-copy h3 {
+    font-size: 13px;
+    font-weight: 800;
+  }
+  & .product-copy p {
+    margin-block: 9px 0;
+    font-size: 14px;
   }
   & .add-product {
     min-block-size: 44px;
-    inline-size: 83%;
-    border-block: 6px solid transparent;
-    border-radius: 17px;
-    background-clip: padding-box;
+    inline-size: min(100%, 130px);
+  }
+  & .banner .action,
+  & .add-product {
+    position: relative;
+    isolation: isolate;
+    background: transparent;
+  }
+  & .banner .action::before,
+  & .add-product::before {
+    position: absolute;
+    z-index: -1;
+    inset: 7px 0;
+    border-radius: 11px;
+    background: var(--accent);
+    content: "";
+  }
+  &[data-mode="light"] .add-product::before {
+    background: linear-gradient(
+      color-mix(in srgb, var(--accent) 89%, var(--surface)),
+      var(--accent) 45%,
+      color-mix(in srgb, var(--accent) 91%, var(--surface))
+    );
   }
   & .store-signature {
     font-size: 10px;

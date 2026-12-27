@@ -389,6 +389,7 @@ export function Sample() {
         key={`${preset}-${mode}`}
         model={model}
         assets={assets}
+        showEssentialPreviewControls={!historical}
         extraRoutes={historical ? testRoutes : undefined}
       />
     </>

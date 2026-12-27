@@ -12,7 +12,7 @@ export const sampleCatalogs = {
     description: "فروشگاه لوازم تحریر و نوشت‌افزار",
     catalog: {
       banner: {
-        title: "دفترهای یادداشت نوشتار",
+        title: "دفترهای\nیادداشت نوشتار",
         description: "همراه هر فکر و ایده",
         action: "مشاهده و خرید",
         categoryId: "notebooks",
@@ -35,7 +35,7 @@ export const sampleCatalogs = {
         },
         {
           id: "pen",
-          name: "خودنویس فلزی نوشتار",
+          name: "خودکار فلزی نوشتار",
           description: "نوک روان، بدنه مقاوم",
           categoryId: "writing",
           asset: "essential-pen",

@@ -9,12 +9,15 @@ import {
   Gem,
   Droplet,
   Shirt,
-  Leaf,
+  Bell,
+  BookCopy,
+  ChevronLeft,
+  createLucideIcon,
+  Heart,
+  UserRound,
   List,
   NotebookPen,
-  Notebook,
   Pencil,
-  CupSoda,
   Files,
   PenLine,
   Moon,
@@ -49,6 +52,25 @@ const fallback = [
   { routeId: "catalog", label: "خانه", icon: "house" },
   { routeId: "cart", label: "سبد خرید", icon: "shopping-cart" },
 ];
+
+const StationeryLeaf = createLucideIcon("StationeryLeaf", [
+  [
+    "path",
+    {
+      d: "M5 22C7 16 11 11 18 5M7 17C3 10 5 6 10 3c1 3 1 5 0 7M9 17c0-7 4-11 13-14 0 9-5 15-13 14Z",
+      key: "leaves",
+    },
+  ],
+]);
+const PencilHolder = createLucideIcon("PencilHolder", [
+  [
+    "path",
+    {
+      d: "M5 10h14l-1 11H6L5 10Zm3 1-3-7 2-1 4 7m2 0V2h2v8m1 0 3-7 2 1-3 6M9 13v5m3-5v5m3-5v5",
+      key: "holder",
+    },
+  ],
+]);
 
 function paletteStyle(palette: Palette) {
   return {
@@ -183,14 +205,18 @@ export function Storefront({
   model,
   assets,
   extraRoutes = new Map(),
+  showEssentialPreviewControls = false,
 }: {
   model: StorefrontModel;
   assets: ReadonlyMap<string, string>;
   extraRoutes?: ReadonlyMap<string, ReactNode>;
+  showEssentialPreviewControls?: boolean;
 }) {
   const { storefront: theme, catalog } = model;
   const preset = theme.homePreset;
   const finalHome = theme.homePresetEdition === "2.0.0" ? preset : undefined;
+  const essentialPreview =
+    finalHome === "essential" && showEssentialPreviewControls;
   const [mode, setMode] = useMode(theme.appearanceMode);
   const [route, setRoute] = useState("catalog");
   const [category, setCategory] = useState("");
@@ -295,7 +321,7 @@ export function Storefront({
         }}
       >
         {Icon && <Icon aria-hidden="true" />}
-        <span>{label}</span>
+        <span>{essentialPreview && routeId === "cart" ? "سبد" : label}</span>
       </button>
     );
   }
@@ -312,7 +338,7 @@ export function Storefront({
   }
 
   const categoryIcons = [NotebookPen, PenLine, Tags, ShoppingBag];
-  const essentialIcons = [Notebook, Pencil, CupSoda, Files];
+  const essentialIcons = [BookCopy, Pencil, PencilHolder, Files];
   const techIcons = [Headphones, Smartphone, Cable];
   const categories = catalog.categories.map(({ id, name, asset }, index) => {
     const Icon =
@@ -372,7 +398,7 @@ export function Storefront({
   const brand =
     finalHome &&
     {
-      essential: Leaf,
+      essential: StationeryLeaf,
       premium: Droplet,
       marketplace: Smartphone,
       campaign: Shirt,
@@ -412,11 +438,21 @@ export function Storefront({
                 preset ? browseCategory(categoryId) : showCategory(categoryId)
               }
             >
-              {banner?.action} {preset && "←"}
+              {banner?.action}
+              {finalHome === "essential" ? (
+                <ChevronLeft aria-hidden="true" />
+              ) : (
+                preset && " ←"
+              )}
             </button>,
           )}
         </div>
-        {image(asset, "banner-image")}
+        {image(
+          asset,
+          essentialPreview && asset === "essential-hero"
+            ? "banner-image essential-reference-photo"
+            : "banner-image",
+        )}
       </div>,
     );
 
@@ -449,10 +485,19 @@ export function Storefront({
             <div className="preset-heading">
               <button
                 type="button"
-                aria-label="تمرکز روی جست‌وجو"
-                onClick={openSearch}
+                aria-label={
+                  essentialPreview
+                    ? "حساب کاربری (پیش‌نمایش)"
+                    : "تمرکز روی جست‌وجو"
+                }
+                disabled={essentialPreview}
+                onClick={essentialPreview ? undefined : openSearch}
               >
-                <Search aria-hidden="true" />
+                {essentialPreview ? (
+                  <UserRound aria-hidden="true" />
+                ) : (
+                  <Search aria-hidden="true" />
+                )}
               </button>
               <div>
                 <h1>
@@ -463,11 +508,20 @@ export function Storefront({
               </div>
               <button
                 type="button"
-                aria-label={`سبد خرید، ${cart.length.toLocaleString("fa")} کالا`}
-                onClick={() => setRoute("cart")}
+                aria-label={
+                  essentialPreview
+                    ? "اعلان‌ها (پیش‌نمایش)"
+                    : `سبد خرید، ${cart.length.toLocaleString("fa")} کالا`
+                }
+                disabled={essentialPreview}
+                onClick={essentialPreview ? undefined : () => setRoute("cart")}
               >
-                <ShoppingCart aria-hidden="true" />
-                {cart.length > 0 && (
+                {essentialPreview ? (
+                  <Bell aria-hidden="true" />
+                ) : (
+                  <ShoppingCart aria-hidden="true" />
+                )}
+                {!essentialPreview && cart.length > 0 && (
                   <span className="cart-count" aria-hidden="true">
                     {cart.length.toLocaleString("fa")}
                   </span>
@@ -507,7 +561,7 @@ export function Storefront({
               aria-label="جست‌وجوی محصولات"
               placeholder={
                 finalHome === "essential"
-                  ? "جست‌وجوی کالا یا دسته‌بندی ..."
+                  ? "جست‌وجوی کالا، برند یا دسته‌بندی ..."
                   : "جست‌وجوی محصولات"
               }
               value={query}
@@ -658,7 +712,15 @@ export function Storefront({
                   setAllProducts(true);
                 }}
               >
-                {preset ? "مشاهده همه ←" : "همه ‹"}
+                {finalHome === "essential" ? (
+                  <>
+                    مشاهده همه <ChevronLeft aria-hidden="true" />
+                  </>
+                ) : preset ? (
+                  "مشاهده همه ←"
+                ) : (
+                  "همه ‹"
+                )}
               </button>
             </div>
             {preset === "campaign" && categories.length > 0 && (
@@ -695,6 +757,16 @@ export function Storefront({
                           </button>
                         ) : (
                           image(item.asset, "product-image")
+                        )}
+                        {essentialPreview && (
+                          <button
+                            type="button"
+                            className="preview-favorite"
+                            aria-label={`علاقه‌مندی ${item.name} (پیش‌نمایش)`}
+                            disabled
+                          >
+                            <Heart aria-hidden="true" />
+                          </button>
                         )}
                         {!gallery && (
                           <div className="product-copy">
