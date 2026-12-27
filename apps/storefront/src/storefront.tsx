@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { resolveNavigation, type Mode, type StorefrontModel } from "./model.ts";
 import { contrast } from "../../api/src/registry/contrast.ts";
+import { useHorizontalScroll } from "./use-horizontal-scroll.ts";
 
 type Theme = StorefrontModel["storefront"];
 type Section = keyof Theme["components"];
@@ -143,6 +144,10 @@ export function Storefront({
     theme,
     extraRoutes.keys(),
   );
+  const available =
+    model.modelVersion === 3 &&
+    theme.themeSchemaVersion === 3 &&
+    status !== "unavailable";
   const ready = status === "ready";
   const active =
     route === "catalog" ||
@@ -154,6 +159,18 @@ export function Storefront({
     (item) =>
       (!category || item.categoryId === category) &&
       item.name.normalize("NFKC").includes(query.trim().normalize("NFKC")),
+  );
+  const categoryRow = useHorizontalScroll<HTMLElement>(
+    available &&
+      active === "catalog" &&
+      catalog.categories.length > 0 &&
+      theme.components.categories.layout === "horizontal",
+  );
+  const productRow = useHorizontalScroll<HTMLUListElement>(
+    available &&
+      active === "catalog" &&
+      visible.length > 0 &&
+      theme.components.card.layout === "horizontal",
   );
   const surface = (
     section: Section,
@@ -211,11 +228,7 @@ export function Storefront({
   ));
   const { banner } = catalog;
 
-  if (
-    model.modelVersion !== 3 ||
-    theme.themeSchemaVersion !== 3 ||
-    status === "unavailable"
-  )
+  if (!available)
     return (
       <main
         className="storefront"
@@ -302,6 +315,7 @@ export function Storefront({
           )}
           {categories.length > 0 && (
             <section
+              ref={categoryRow}
               aria-label="دسته‌بندی‌ها"
               className="category-list"
               data-layout={theme.components.categories.layout}
@@ -318,6 +332,7 @@ export function Storefront({
             </div>
             {visible.length > 0 ? (
               <ul
+                ref={productRow}
                 className="products"
                 data-layout={theme.components.card.layout}
               >

@@ -288,6 +288,15 @@ select:focus-visible {
   overflow-x: auto;
   padding: 3px 3px 0.4rem;
 }
+.storefront > .category-list[data-layout="horizontal"],
+.products[data-layout="horizontal"] {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.storefront > .category-list[data-layout="horizontal"]::-webkit-scrollbar,
+.products[data-layout="horizontal"]::-webkit-scrollbar {
+  display: none;
+}
 .category-list[data-layout="horizontal"] {
   grid-auto-columns: 29%;
 }

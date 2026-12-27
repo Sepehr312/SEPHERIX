@@ -9,7 +9,7 @@
 
 از ریشهٔ مخزن در PowerShell از `npx.cmd --yes pnpm@10.32.1 --filter @sepherix/storefront dev` و در Bash از `npx --yes pnpm@10.32.1 --filter @sepherix/storefront dev` استفاده کنید. آدرس پیش‌فرض `http://127.0.0.1:5174/` است. انتخاب‌گرهای بالای صفحه برای بازبینی نمونهٔ توسعه‌اند. پارامتر `?glass=100` یک override مستقل روی کارت و `?empty` کاتالوگ خالی را نشان می‌دهد.
 
-برای آزمون، `STOREFRONT_BROWSER_MODULE` را روی مسیر ماژولی با export به‌نام `launchBrowser` تنظیم کنید. در محیط سپهر مسیر `$env:LOCALAPPDATA/UniversalVisualTesting/browser.mjs` است. مسیر خروجی اختیاری با `STOREFRONT_SCREENSHOTS` و آدرس دلخواه با `STOREFRONT_URL` تنظیم می‌شوند. با سرور توسعهٔ در حال اجرا، فرمان `node apps/storefront/test/storefront.browser.mjs` را اجرا کنید.
+برای روش اجرای آزمون مستقل مرورگر و تصاویر تازه، [گزارش پذیرش خانهٔ Storefront](../phase-02-e-3-4-c-1/README.md) را ببینید.
 
 ## دامنهٔ نمونه
 

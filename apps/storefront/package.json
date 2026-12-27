@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
+    "test:browser": "node test/storefront.browser.mjs",
     "build": "vite build"
   },
   "dependencies": {
@@ -18,6 +19,7 @@
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "4.7.0",
+    "playwright": "1.66.1",
     "tailwindcss": "4.1.18",
     "vite": "6.4.6"
   }

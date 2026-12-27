@@ -27,6 +27,23 @@ const assets = new Map(
   ]),
 );
 const params = new URLSearchParams(location.search);
+const testRoutes = new Map(
+  ["test-fourth", "test-fifth"]
+    .slice(
+      0,
+      params.get("test-navigation") === "5"
+        ? 2
+        : params.get("test-navigation") === "4"
+          ? 1
+          : 0,
+    )
+    .map((id) => [
+      id,
+      <section key={id} aria-label={id}>
+        مسیر آزمایشی {id}
+      </section>,
+    ]),
+);
 const physicalCatalog: StorefrontModel["catalog"] = {
   banner: {
     title: "دفترها برای ایده‌های تازه",
@@ -115,22 +132,39 @@ function sampleModel(presetId: string, mode: Mode | "auto"): StorefrontModel {
           },
           presentation: "free",
         },
-        ...(glassIntensity === undefined
-          ? {}
-          : {
-              card: {
-                surface: "glass",
-                glassIntensity,
-                presentation: "free",
-                layout: "horizontal",
-                colors: { accent: { light: "#483377", dark: "#EAC4FC" } },
-              },
-            }),
+        card: {
+          ...(glassIntensity === undefined
+            ? {}
+            : { surface: "glass", glassIntensity }),
+          ...(params.has("test-horizontal") || params.has("test-card-layout")
+            ? { layout: "horizontal" }
+            : {}),
+          ...(params.has("test-divider")
+            ? { presentation: "divider", border: "strong" }
+            : {}),
+          ...(params.has("test-color")
+            ? { colors: { accent: { light: "#483377", dark: "#EAC4FC" } } }
+            : {}),
+        },
+        categories: {
+          ...(preset.id === "floating-glass" ? { radius: "medium" } : {}),
+          ...(params.has("test-horizontal") ? { layout: "horizontal" } : {}),
+        },
         ...(preset.id === "floating-glass"
           ? {
               header: { presentation: "free", layout: "standard" },
-              categories: { radius: "medium" },
-              navigation: { radius: "large", surface: "glass" },
+            }
+          : {}),
+        ...(preset.id === "floating-glass" || params.has("test-nav-layout")
+          ? {
+              navigation: {
+                ...(preset.id === "floating-glass"
+                  ? { radius: "large", surface: "glass" }
+                  : {}),
+                ...(params.has("test-nav-layout")
+                  ? { layout: "flexible" }
+                  : {}),
+              },
             }
           : {}),
       },
@@ -152,7 +186,14 @@ function sampleModel(presetId: string, mode: Mode | "auto"): StorefrontModel {
       description: "",
       logoAsset: "sample-logo",
       navigationStatus: "ready",
-      navigation,
+      navigation: [
+        ...navigation,
+        ...Array.from(testRoutes.keys(), (routeId) => ({
+          routeId,
+          label: routeId,
+          icon: "list",
+        })),
+      ],
     },
     catalog: params.has("empty")
       ? { categories: [], items: [] }
@@ -167,36 +208,39 @@ export function Sample() {
   const [mode, setMode] = useState<Mode | "auto">("auto");
   return (
     <>
-      <aside className="sample-controls" dir="rtl" aria-label="تنظیمات نمونه">
-        <label>
-          ظاهر{" "}
-          <select
-            value={preset}
-            onChange={(event) => setPreset(event.target.value)}
-          >
-            {presets.map(({ id }, index) => (
-              <option key={id} value={id}>
-                {labels[index]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          حالت{" "}
-          <select
-            value={mode}
-            onChange={(event) => setMode(event.target.value as Mode | "auto")}
-          >
-            <option value="auto">خودکار</option>
-            <option value="light">روز</option>
-            <option value="dark">شب</option>
-          </select>
-        </label>
-      </aside>
+      {!params.has("clean") && (
+        <aside className="sample-controls" dir="rtl" aria-label="تنظیمات نمونه">
+          <label>
+            ظاهر{" "}
+            <select
+              value={preset}
+              onChange={(event) => setPreset(event.target.value)}
+            >
+              {presets.map(({ id }, index) => (
+                <option key={id} value={id}>
+                  {labels[index]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            حالت{" "}
+            <select
+              value={mode}
+              onChange={(event) => setMode(event.target.value as Mode | "auto")}
+            >
+              <option value="auto">خودکار</option>
+              <option value="light">روز</option>
+              <option value="dark">شب</option>
+            </select>
+          </label>
+        </aside>
+      )}
       <Storefront
         key={mode}
         model={sampleModel(preset, mode)}
         assets={assets}
+        extraRoutes={testRoutes}
       />
     </>
   );
