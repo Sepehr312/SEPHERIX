@@ -12,6 +12,10 @@ import {
   Leaf,
   List,
   NotebookPen,
+  Notebook,
+  Pencil,
+  CupSoda,
+  Files,
   PenLine,
   Moon,
   Search,
@@ -211,10 +215,17 @@ export function Storefront({
     (!ready && route === "cart")
       ? route
       : "catalog";
+  const searchTerm = query.trim().normalize("NFKC");
   const visible = catalog.items.filter(
     (item) =>
       (!category || item.categoryId === category) &&
-      item.name.normalize("NFKC").includes(query.trim().normalize("NFKC")),
+      (item.name.normalize("NFKC").includes(searchTerm) ||
+        (finalHome === "essential" &&
+          catalog.categories.some(
+            ({ id, name }) =>
+              id === item.categoryId &&
+              name.normalize("NFKC").includes(searchTerm),
+          ))),
   );
   const categoryRow = useHorizontalScroll<HTMLElement>(
     available &&
@@ -301,12 +312,15 @@ export function Storefront({
   }
 
   const categoryIcons = [NotebookPen, PenLine, Tags, ShoppingBag];
+  const essentialIcons = [Notebook, Pencil, CupSoda, Files];
   const techIcons = [Headphones, Smartphone, Cable];
   const categories = catalog.categories.map(({ id, name, asset }, index) => {
     const Icon =
       finalHome === "marketplace"
         ? techIcons[index % techIcons.length]!
-        : categoryIcons[index % categoryIcons.length]!;
+        : finalHome === "essential"
+          ? essentialIcons[index % essentialIcons.length]!
+          : categoryIcons[index % categoryIcons.length]!;
     return (
       <button
         key={id}
@@ -338,7 +352,7 @@ export function Storefront({
   const campaignCategories = carousel
     ? catalog.categories
         .filter(({ id, asset }) => id !== banner?.categoryId && !!asset)
-        .slice(0, 2)
+        .slice(0, finalHome === "essential" ? 1 : 2)
     : [];
   const home = active === "catalog" ? preset : undefined;
   const gallery =
@@ -491,7 +505,11 @@ export function Storefront({
               ref={search}
               type="search"
               aria-label="جست‌وجوی محصولات"
-              placeholder="جست‌وجوی محصولات"
+              placeholder={
+                finalHome === "essential"
+                  ? "جست‌وجوی کالا یا دسته‌بندی ..."
+                  : "جست‌وجوی محصولات"
+              }
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);

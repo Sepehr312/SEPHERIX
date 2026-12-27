@@ -9,14 +9,14 @@ const campaignEndsAt = Date.now() + (47 * 3600 + 23 * 60 + 8) * 1000;
 export const sampleCatalogs = {
   essential: {
     name: "نوشتار",
-    description: "فروشگاه تحریر و نوشت‌افزار",
+    description: "فروشگاه لوازم تحریر و نوشت‌افزار",
     catalog: {
       banner: {
         title: "دفترهای یادداشت نوشتار",
         description: "همراه هر فکر و ایده",
-        action: "مشاهده محصولات",
+        action: "مشاهده و خرید",
         categoryId: "notebooks",
-        asset: "banner",
+        asset: "essential-hero",
       },
       categories: [
         { id: "notebooks", name: "دفتر و دفترچه", asset: "notebooks" },
@@ -28,9 +28,9 @@ export const sampleCatalogs = {
         {
           id: "green",
           name: "دفتر یادداشت کلاسیک",
-          description: "۱۰۰ برگ با کاغذ کرم",
+          description: "۱۰۰ برگ، کاغذ باکیفیت",
           categoryId: "notebooks",
-          asset: "green",
+          asset: "essential-notebook",
           priceLabel: "۱۲۹٬۰۰۰ تومان",
         },
         {
@@ -38,7 +38,7 @@ export const sampleCatalogs = {
           name: "خودنویس فلزی نوشتار",
           description: "نوک روان، بدنه مقاوم",
           categoryId: "writing",
-          asset: "pen",
+          asset: "essential-pen",
           priceLabel: "۱۴۹٬۰۰۰ تومان",
         },
         {
