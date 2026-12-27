@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, innerWidth, Image, crypto */
+/* global document, getComputedStyle, innerWidth, Image */
 import assert from "node:assert/strict";
 import console from "node:console";
 import { mkdir } from "node:fs/promises";
@@ -91,6 +91,49 @@ async function waitForOffset(page, row, offset) {
   );
   await element.dispose();
 }
+
+async function comparePhotos(page, reference, screenshot, regions) {
+  return page.evaluate(
+    async ({ reference, screenshot, regions }) => {
+      async function decode(png) {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0);
+        return context;
+      }
+      const [before, after] = await Promise.all([
+        decode(reference),
+        decode(screenshot),
+      ]);
+      return regions.map(({ x, y, width, height }) => {
+        const first = before.getImageData(x, y, width, height).data;
+        const second = after.getImageData(x, y, width, height).data;
+        let total = 0;
+        let changed = 0;
+        for (let index = 0; index < first.length; index += 4) {
+          const red = Math.abs(first[index] - second[index]);
+          const green = Math.abs(first[index + 1] - second[index + 1]);
+          const blue = Math.abs(first[index + 2] - second[index + 2]);
+          total += red + green + blue;
+          if (Math.max(red, green, blue) > 8) changed++;
+        }
+        return {
+          mean: total / (width * height * 3),
+          changed: changed / (width * height),
+        };
+      });
+    },
+    { reference, screenshot, regions },
+  );
+}
+
+// Small raster rounding differences can result from compositing the glass layer.
+const isClear = ({ mean, changed }) => mean <= 0.6 && changed <= 0.005;
 
 try {
   await server.listen();
@@ -380,6 +423,7 @@ try {
       "?clean",
       async (page) => {
         let baseline;
+        let geometry;
         for (let intensity = 0; intensity <= 100; intensity++) {
           await page.goto(
             new URL(`?glass=${intensity}&test-color&test-divider&clean`, base)
@@ -411,6 +455,15 @@ try {
             mode === "light" ? "#483377" : "#EAC4FC",
           );
           assert.equal(await photos.count(), 4);
+          assert(
+            await photos.evaluateAll((images) =>
+              images.every((image) =>
+                [image, image.parentElement, image.closest(".surface")].every(
+                  (element) => getComputedStyle(element).filter === "none",
+                ),
+              ),
+            ),
+          );
           const regions = [];
           const grid = await page.locator(".products").boundingBox();
           assert(grid);
@@ -431,34 +484,40 @@ try {
               height: Math.floor(box.height) - 10,
             });
           }
-          const png = await page.screenshot({ clip });
-          const pixels = await page.evaluate(
-            async ({ png, regions }) => {
-              const image = new Image();
-              image.src = `data:image/png;base64,${png}`;
-              await image.decode();
-              const canvas = document.createElement("canvas");
-              canvas.width = image.width;
-              canvas.height = image.height;
-              const context = canvas.getContext("2d");
-              context.drawImage(image, 0, 0);
-              return Promise.all(
-                regions.map(async ({ x, y, width, height }) => {
-                  const { data } = context.getImageData(x, y, width, height);
-                  const digest = await crypto.subtle.digest("SHA-256", data);
-                  return Array.from(new Uint8Array(digest));
-                }),
-              );
-            },
-            { png: png.toString("base64"), regions },
+          geometry ??= { clip, regions };
+          assert.deepEqual({ clip, regions }, geometry);
+          const screenshot = (await page.screenshot({ clip })).toString(
+            "base64",
           );
-          baseline ??= pixels;
-          assert.deepEqual(
-            pixels,
+          baseline ??= screenshot;
+          if (intensity === 0) continue;
+          const differences = await comparePhotos(
+            page,
             baseline,
-            `Product pixels changed at glass=${intensity} in ${mode}`,
+            screenshot,
+            regions,
+          );
+          assert(
+            differences.every(isClear),
+            `Product pixels changed at glass=${intensity} in ${mode}: ${JSON.stringify(differences)}`,
           );
         }
+        await page.addStyleTag({
+          content: ".product-image { filter: blur(2px); }",
+        });
+        const blurred = (
+          await page.screenshot({ clip: geometry.clip })
+        ).toString("base64");
+        const differences = await comparePhotos(
+          page,
+          baseline,
+          blurred,
+          geometry.regions,
+        );
+        assert(
+          differences.every((difference) => !isClear(difference)),
+          "Photo comparison must detect a 2px blur",
+        );
       },
       { reducedMotion: "reduce" },
     );
