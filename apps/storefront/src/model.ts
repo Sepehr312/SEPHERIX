@@ -1,4 +1,7 @@
-import type { ThemeV3Snapshot } from "../../api/src/registry/theme-v3.ts";
+import type {
+  physicalHomePreset,
+  ThemeV3Snapshot,
+} from "../../api/src/registry/theme-v3.ts";
 
 type ResolvedTheme = ThemeV3Snapshot["resolved"];
 export type Mode = "light" | "dark";
@@ -11,11 +14,14 @@ export type StorefrontModel = {
     displayName: string;
     description: string;
     logoAsset: string;
+    homePreset?: NonNullable<ReturnType<typeof physicalHomePreset>>;
     navigationStatus: "ready" | "fallback" | "unavailable";
     navigation: { routeId: string; label: string; icon: string }[];
   };
   catalog: {
     categories: { id: string; name: string; asset?: string }[];
+    notice?: string;
+    campaign?: { badge: string; endsAt: number };
     items: {
       id: string;
       categoryId: string;
@@ -25,6 +31,7 @@ export type StorefrontModel = {
     }[];
     banner?: {
       title: string;
+      description?: string;
       asset: string;
       action: string;
       categoryId: string;

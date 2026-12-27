@@ -139,6 +139,144 @@ try {
   await server.listen();
   base = `http://127.0.0.1:${server.httpServer.address().port}/`;
   browser = await chromium.launch({ channel: process.env.SEPHERIX_BROWSER });
+  for (const [preset, landmark] of [
+    ["essential", ".banner"],
+    ["premium", '.products[data-layout="horizontal"]'],
+    ["marketplace", ".preset-notice"],
+    ["campaign", ".campaign-rail"],
+    ["boutique", ".collection-grid"],
+  ]) {
+    for (const mode of ["light", "dark"]) {
+      await scenario(
+        mobile,
+        mode,
+        `?preset=${preset}&clean`,
+        async (page) => {
+          const home = page.locator(".storefront");
+          assert.equal(await home.getAttribute("data-home-preset"), preset);
+          assert.equal(await home.getAttribute("data-mode"), mode);
+          assert.equal(await home.getAttribute("dir"), "rtl");
+          await page.locator(landmark).waitFor();
+          await page
+            .locator("img")
+            .evaluateAll((images) =>
+              Promise.all(images.map((image) => image.decode())),
+            );
+          const nav = page.getByRole("navigation");
+          assert.equal(await nav.getByRole("button").count(), 3);
+          const position = await nav.boundingBox();
+          await page.locator(".store-signature").scrollIntoViewIfNeeded();
+          assert.deepEqual(await nav.boundingBox(), position);
+          await page.evaluate(() => (document.documentElement.scrollTop = 0));
+          if (evidence) {
+            await page.screenshot({
+              path: resolve(evidence, `${preset}-${mode}.png`),
+            });
+          }
+          await page.getByRole("searchbox").fill("خودنویس");
+          assert.equal(await page.locator(".products li").count(), 1);
+          if (preset === "marketplace") {
+            await page.getByRole("button", { name: /افزودن خودنویس/ }).click();
+            await page
+              .getByRole("button", { name: "سبد خرید، ۱ کالا" })
+              .waitFor();
+          }
+        },
+        { reducedMotion: "reduce" },
+      );
+    }
+  }
+  await scenario(mobile, "light", "?preset=campaign&clean", async (page) => {
+    const row = page.locator(".campaign-rail");
+    assert.equal(
+      await row.evaluate((element) => getComputedStyle(element).scrollbarWidth),
+      "none",
+    );
+    await page.clock.fastForward(4100);
+    await waitForOffset(
+      page,
+      row,
+      -Math.round((await row.boundingBox()).width),
+    );
+  });
+  for (const count of [4, 5]) {
+    await scenario(
+      { width: 320, height: 844 },
+      "dark",
+      `?preset=essential&clean&test-navigation=${count}`,
+      async (page) => {
+        const nav = page.getByRole("navigation");
+        assert.equal(await nav.getByRole("button").count(), count);
+        assert(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth === innerWidth,
+          ),
+        );
+        await nav
+          .getByRole("button", {
+            name: count === 4 ? "test-fourth" : "test-fifth",
+          })
+          .click();
+        await page
+          .getByRole("region", {
+            name: count === 4 ? "test-fourth" : "test-fifth",
+          })
+          .waitFor();
+      },
+    );
+  }
+  await scenario({ width: 320, height: 844 }, "light", "", async (page) => {
+    const settings = page.getByRole("complementary");
+    const options = settings.getByRole("combobox", { name: "ظاهر" });
+    assert.deepEqual(await options.locator("option").allTextContents(), [
+      "Essential",
+      "Premium",
+      "Marketplace",
+      "Campaign",
+      "Boutique",
+    ]);
+    assert.equal(await settings.locator("input, select").count(), 5);
+    await options.selectOption("premium");
+    await settings.getByRole("textbox").fill("فروشگاه آزمایشی");
+    await settings
+      .getByRole("combobox", { name: "رنگ‌بندی" })
+      .selectOption("slate");
+    await settings.getByRole("combobox", { name: "حالت" }).selectOption("dark");
+    await settings
+      .getByRole("combobox", { name: "ترتیب ناوبری پایین" })
+      .selectOption("4");
+    await page
+      .getByRole("heading", { name: "فروشگاه آزمایشی", exact: true })
+      .waitFor();
+    assert.equal(
+      await page.locator(".storefront").getAttribute("data-mode"),
+      "dark",
+    );
+    assert.equal(
+      await page
+        .locator(".storefront")
+        .evaluate((root) =>
+          getComputedStyle(root).getPropertyValue("--accent"),
+        ),
+      "#B7D7F9",
+    );
+    assert.equal(
+      await page
+        .getByRole("navigation")
+        .getByRole("button")
+        .first()
+        .textContent(),
+      "سبد خرید",
+    );
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth === innerWidth,
+      ),
+    );
+  });
+  console.log(
+    "Passed redesigned physical homes in day/night, fixed navigation, editor controls, and campaign autoplay.",
+  );
   for (const preset of presets) {
     for (const mode of ["light", "dark"]) {
       await scenario(
@@ -238,43 +376,48 @@ try {
       );
     }
   }
-  await scenario(mobile, "light", "?clean&test-horizontal", async (page) => {
-    const row = page.locator(".category-list");
-    const end = await row.evaluate((element) => {
-      element.scrollLeft = -element.scrollWidth;
-      return element.scrollLeft;
-    });
-    await page.clock.fastForward(4000);
-    await waitForOffset(page, row, 0);
-    await row.hover();
-    const paused = await scrollOffset(row);
-    await page.clock.fastForward(4000);
-    assert.equal(await scrollOffset(row), paused);
-    const box = await row.boundingBox();
-    assert(box);
-    await page.mouse.wheel(-500, 0);
-    await waitForOffset(page, row, end);
-    await page.mouse.move(box.x + 200, box.y + 20);
-    await page.mouse.down();
-    await page.mouse.move(box.x + 50, box.y + 20, { steps: 5 });
-    await page.mouse.up();
-    await waitForOffset(page, row, 0);
-    assert.equal(await page.locator(".products li").count(), 4);
-    await page.mouse.move(0, 0);
-    await page.waitForFunction(
-      () => !document.querySelector(".category-list").matches(":hover"),
-    );
-    await page.clock.fastForward(4100);
-    await waitForOffset(page, row, end);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    const reduced = await scrollOffset(row);
-    await page.clock.fastForward(8000);
-    assert.equal(await scrollOffset(row), reduced);
-  });
+  await scenario(
+    mobile,
+    "light",
+    "?preset=floating-glass&clean&test-horizontal",
+    async (page) => {
+      const row = page.locator(".category-list");
+      const end = await row.evaluate((element) => {
+        element.scrollLeft = -element.scrollWidth;
+        return element.scrollLeft;
+      });
+      await page.clock.fastForward(4000);
+      await waitForOffset(page, row, 0);
+      await row.hover();
+      const paused = await scrollOffset(row);
+      await page.clock.fastForward(4000);
+      assert.equal(await scrollOffset(row), paused);
+      const box = await row.boundingBox();
+      assert(box);
+      await page.mouse.wheel(-500, 0);
+      await waitForOffset(page, row, end);
+      await page.mouse.move(box.x + 200, box.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 50, box.y + 20, { steps: 5 });
+      await page.mouse.up();
+      await waitForOffset(page, row, 0);
+      assert.equal(await page.locator(".products li").count(), 4);
+      await page.mouse.move(0, 0);
+      await page.waitForFunction(
+        () => !document.querySelector(".category-list").matches(":hover"),
+      );
+      await page.clock.fastForward(4100);
+      await waitForOffset(page, row, end);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const reduced = await scrollOffset(row);
+      await page.clock.fastForward(8000);
+      assert.equal(await scrollOffset(row), reduced);
+    },
+  );
   await scenario(
     mobile,
     "dark",
-    "?clean&test-horizontal",
+    "?preset=floating-glass&clean&test-horizontal",
     async (page) => {
       const row = page.locator(".category-list");
       const box = await row.boundingBox();
@@ -304,7 +447,7 @@ try {
     await scenario(
       mobile,
       "dark",
-      `?clean&test-navigation=${count}&test-nav-layout`,
+      `?preset=floating-glass&clean&test-navigation=${count}&test-nav-layout`,
       async (page) => {
         const nav = page.locator("nav");
         assert.equal(await nav.locator("button").count(), count);
@@ -330,7 +473,7 @@ try {
   await scenario(
     mobile,
     "dark",
-    "?clean",
+    "?preset=floating-glass&clean",
     async (page) => {
       const styles = () =>
         page.locator(".surface").evaluateAll((elements) =>
@@ -355,7 +498,9 @@ try {
         ["glass=100", "card", { blur: "blur(16px)" }],
         ["test-nav-layout", "navigation", { layout: "flexible" }],
       ]) {
-        await page.goto(new URL(`?clean&${query}`, base).href);
+        await page.goto(
+          new URL(`?preset=floating-glass&clean&${query}`, base).href,
+        );
         await page.locator(".storefront").waitFor();
         assert.deepEqual(
           await styles(),
@@ -369,65 +514,72 @@ try {
     { reducedMotion: "reduce" },
   );
   for (const width of [320, 390, 768, 1280]) {
-    await scenario({ width, height: 900 }, "light", "", async (page) => {
-      assert(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth === innerWidth,
-        ),
-      );
-      assert(
-        await page
-          .locator(".storefront button")
-          .evaluateAll((buttons) =>
-            buttons.every(
-              (button) => button.getBoundingClientRect().height >= 44,
-            ),
+    await scenario(
+      { width, height: 900 },
+      "light",
+      "?preset=floating-glass",
+      async (page) => {
+        assert(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth === innerWidth,
           ),
-      );
-      const nav = page.locator("nav");
-      await nav.getByRole("button", { name: "سبد خرید" }).click();
-      await page
-        .getByRole("status")
-        .filter({ hasText: "سبد آزمایشی خالی است" })
-        .waitFor();
-      const categories = nav.getByRole("button", { name: "دسته‌بندی" });
-      await page.keyboard.press("Shift+Tab");
-      assert(
-        await categories.evaluate(
-          (element) => document.activeElement === element,
-        ),
-      );
-      assert.equal(
-        await categories.evaluate(
-          (element) => getComputedStyle(element).outlineStyle,
-        ),
-        "solid",
-      );
-      await categories.press("Enter");
-      await page.getByText("بخش آزمایشی پیش‌نمایش").waitFor();
-      await page.getByRole("button", { name: "دفتر", exact: true }).click();
-      assert.equal(await page.locator(".products li").count(), 2);
-      await page.getByRole("searchbox").fill("خودنویس");
-      assert.equal(await page.locator(".products li").count(), 1);
-      await page.getByRole("button", { name: "نمایش شب" }).click();
-      assert.equal(
-        await page.locator(".storefront").getAttribute("data-mode"),
-        "dark",
-      );
-    });
+        );
+        assert(
+          await page
+            .locator(".storefront button")
+            .evaluateAll((buttons) =>
+              buttons.every(
+                (button) => button.getBoundingClientRect().height >= 44,
+              ),
+            ),
+        );
+        const nav = page.locator("nav");
+        await nav.getByRole("button", { name: "سبد خرید" }).click();
+        await page
+          .getByRole("status")
+          .filter({ hasText: "سبد آزمایشی خالی است" })
+          .waitFor();
+        const categories = nav.getByRole("button", { name: "دسته‌بندی" });
+        await page.keyboard.press("Shift+Tab");
+        assert(
+          await categories.evaluate(
+            (element) => document.activeElement === element,
+          ),
+        );
+        assert.equal(
+          await categories.evaluate(
+            (element) => getComputedStyle(element).outlineStyle,
+          ),
+          "solid",
+        );
+        await categories.press("Enter");
+        await page.getByText("بخش آزمایشی پیش‌نمایش").waitFor();
+        await page.getByRole("button", { name: "دفتر", exact: true }).click();
+        assert.equal(await page.locator(".products li").count(), 2);
+        await page.getByRole("searchbox").fill("خودنویس");
+        assert.equal(await page.locator(".products li").count(), 1);
+        await page.getByRole("button", { name: "نمایش شب" }).click();
+        assert.equal(
+          await page.locator(".storefront").getAttribute("data-mode"),
+          "dark",
+        );
+      },
+    );
   }
   for (const mode of ["light", "dark"]) {
     await scenario(
       { width: 520, height: 1400 },
       mode,
-      "?clean",
+      "?preset=floating-glass&clean",
       async (page) => {
         let baseline;
         let geometry;
         for (let intensity = 0; intensity <= 100; intensity++) {
           await page.goto(
-            new URL(`?glass=${intensity}&test-color&test-divider&clean`, base)
-              .href,
+            new URL(
+              `?preset=floating-glass&glass=${intensity}&test-color&test-divider&clean`,
+              base,
+            ).href,
           );
           await page.locator(".storefront").waitFor();
           const photos = page.locator(".product-image");
@@ -545,27 +697,32 @@ try {
     await browser.close();
     for (const engine of [firefox, webkit]) {
       browser = await engine.launch();
-      await scenario(mobile, "dark", "?clean&test-horizontal", async (page) => {
-        for (const selector of [".category-list", ".products"]) {
-          const row = page.locator(selector);
-          assert(
-            await row.evaluate(
-              (element) =>
-                element.scrollWidth > element.clientWidth &&
-                element.offsetHeight === element.clientHeight &&
-                getComputedStyle(element).scrollbarWidth === "none",
-            ),
-            `${engine.name()} ${selector} hides the scrollbar while retaining overflow`,
-          );
-          const end = await row.evaluate((element) => {
-            element.scrollLeft = -element.scrollWidth;
-            return element.scrollLeft;
-          });
-          assert(end < 0);
-          await page.clock.fastForward(4100);
-          await waitForOffset(page, row, 0);
-        }
-      });
+      await scenario(
+        mobile,
+        "dark",
+        "?preset=floating-glass&clean&test-horizontal",
+        async (page) => {
+          for (const selector of [".category-list", ".products"]) {
+            const row = page.locator(selector);
+            assert(
+              await row.evaluate(
+                (element) =>
+                  element.scrollWidth > element.clientWidth &&
+                  element.offsetHeight === element.clientHeight &&
+                  getComputedStyle(element).scrollbarWidth === "none",
+              ),
+              `${engine.name()} ${selector} hides the scrollbar while retaining overflow`,
+            );
+            const end = await row.evaluate((element) => {
+              element.scrollLeft = -element.scrollWidth;
+              return element.scrollLeft;
+            });
+            assert(end < 0);
+            await page.clock.fastForward(4100);
+            await waitForOffset(page, row, 0);
+          }
+        },
+      );
       console.log(
         `Passed horizontal scrollbar and RTL loop smoke test in ${engine.name()}.`,
       );

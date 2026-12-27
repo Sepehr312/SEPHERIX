@@ -9,6 +9,7 @@ import { registry, RegistryError } from "../src/registry/registry.ts";
 import {
   effectiveNavigation,
   listExperimentalPresets,
+  listPhysicalHomePresets,
   type ThemeV3Snapshot,
 } from "../src/registry/theme-v3.ts";
 
@@ -35,6 +36,41 @@ function resolve(edits: Record<string, unknown>, previous?: ThemeV3Snapshot) {
     storedThemeV3: previous,
   }).settings.theme as ThemeV3Snapshot;
 }
+
+test("redesigned physical presets pin advanced appearance while preserving saved legacy overrides", () => {
+  const legacy = resolve({
+    sourcePreset,
+    components: { card: { radius: "none" } },
+  });
+  for (const { id, version, base } of listPhysicalHomePresets()) {
+    const ref = { id, version };
+    const edits = {
+      sourcePreset: ref,
+      globalOverrides: { appearanceMode: "dark" },
+    };
+    const updated = resolve(edits, legacy);
+    assert.deepEqual(updated.base, base);
+    assert.deepEqual(updated.components, {});
+    assert.equal(updated.resolved.appearanceMode, "dark");
+    assert.throws(
+      () => staged.resolve(selection("digital", edits)),
+      RegistryError,
+    );
+    assert.throws(
+      () =>
+        resolve({ ...edits, components: { header: { layout: "standard" } } }),
+      RegistryError,
+    );
+    assert.throws(
+      () => resolve({ ...edits, globalOverrides: { glassIntensity: 50 } }),
+      RegistryError,
+    );
+    assert.deepEqual(
+      resolve({ sourcePreset, components: legacy.components }, legacy),
+      legacy,
+    );
+  }
+});
 
 test("five exact experimental presets resolve independently of the three store types", () => {
   const presets = listExperimentalPresets();

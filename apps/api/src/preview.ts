@@ -13,6 +13,7 @@ import {
 
 import {
   effectiveNavigation,
+  physicalHomePreset,
   previewRoutes,
   type ThemeV3Snapshot,
 } from "./registry/theme-v3.ts";
@@ -106,6 +107,7 @@ function model(configuration: ResolvedConfiguration, modelVersion: 1 | 2 | 3) {
   };
   const navigation =
     themeV3 && effectiveNavigation(themeV3.navigation, previewRoutes);
+  const homePreset = themeV3 && physicalHomePreset(themeV3.sourcePreset);
   const common = {
     rendererRef,
     storefront: {
@@ -122,6 +124,7 @@ function model(configuration: ResolvedConfiguration, modelVersion: 1 | 2 | 3) {
             components: themeV3.resolved.components,
             navigation: navigation.items,
             navigationStatus: navigation.status,
+            ...(homePreset ? { homePreset } : {}),
           }
         : {}),
       ...(modelVersion === 2

@@ -164,8 +164,8 @@ const global: Global = {
   },
 };
 
-function preset(
-  id: string,
+function preset<const Id extends string>(
+  id: Id,
   overrides: Partial<Record<Section, Partial<Component>>>,
   glassIntensity = 0,
 ) {
@@ -219,6 +219,32 @@ const presets = [
     buttons: { layout: "full-width" },
   }),
 ];
+
+const physicalHomePresets = [
+  preset("essential", { categories: { presentation: "free" } }),
+  preset(
+    "premium",
+    {
+      header: { surface: "glass", radius: "large" },
+      categories: { surface: "glass", radius: "medium" },
+      card: { layout: "horizontal", radius: "medium" },
+    },
+    45,
+  ),
+  preset("marketplace", { categories: { layout: "horizontal" } }),
+  preset("campaign", { banner: { radius: "medium" } }),
+  preset("boutique", { banner: { layout: "media", radius: "medium" } }),
+];
+
+export function listPhysicalHomePresets() {
+  return structuredClone(physicalHomePresets);
+}
+
+export function physicalHomePreset(ref: ReleaseRef) {
+  return physicalHomePresets.find(
+    ({ id, version }) => id === ref.id && version === ref.version,
+  )?.id;
+}
 
 export function listExperimentalPresets() {
   return structuredClone(presets);
@@ -283,6 +309,12 @@ export function resolveThemeV3(
   previous?: { sourcePreset: ReleaseRef; base: Base; navigation: Item[] },
 ) {
   const sourcePreset = edits.sourcePreset ?? previous?.sourcePreset;
+  const homePreset = sourcePreset && physicalHomePreset(sourcePreset);
+  if (homePreset && type !== "physical") return { error: "/sourcePreset" };
+  if (homePreset && Object.keys(edits.components ?? {}).length)
+    return { error: "/components" };
+  if (homePreset && edits.globalOverrides?.glassIntensity !== undefined)
+    return { error: "/globalOverrides/glassIntensity" };
   const samePreset =
     sourcePreset &&
     previous &&
@@ -290,7 +322,7 @@ export function resolveThemeV3(
     previous.sourcePreset.version === sourcePreset.version;
   const base = samePreset
     ? previous.base
-    : presets.find(
+    : [...presets, ...physicalHomePresets].find(
         ({ id, version }) =>
           id === sourcePreset?.id && version === sourcePreset.version,
       )?.base;
