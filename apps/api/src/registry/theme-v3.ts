@@ -376,7 +376,10 @@ export function resolveThemeV3(
         glassIntensity: globalOverrides.glassIntensity ?? base.glassIntensity,
         light,
         dark,
-        components: Object.fromEntries(resolvedComponents),
+        components: Object.fromEntries(resolvedComponents) as Record<
+          Section,
+          (typeof resolvedComponents)[number][1]
+        >,
       },
     }),
   };
