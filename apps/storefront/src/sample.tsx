@@ -2,22 +2,27 @@ import { useState } from "react";
 import {
   listExperimentalPresets,
   listPhysicalHomePresets,
+  physicalHomeDestinations,
   previewRoutes,
   resolveThemeV3,
 } from "../../api/src/registry/theme-v3.ts";
 import { Storefront } from "./storefront.tsx";
+import { sampleCatalogs } from "./sample-catalogs.ts";
 import type { Mode, StorefrontModel } from "./model.ts";
 
 const historicalPresets = listExperimentalPresets();
 const presets = listPhysicalHomePresets();
-const images = import.meta.glob<string>("./sample-assets/*.png", {
+const images = import.meta.glob<string>("./sample-assets/*.{png,jpg}", {
   eager: true,
   import: "default",
   query: "?url",
 });
 const assets = new Map(
   Object.entries(images).map(([path, url]) => [
-    path.split("/").at(-1)!.replace(".png", ""),
+    path
+      .split("/")
+      .at(-1)!
+      .replace(/\.(png|jpg)$/, ""),
     url,
   ]),
 );
@@ -83,7 +88,6 @@ const physicalCatalog: StorefrontModel["catalog"] = {
     },
   ],
 };
-const campaignEndsAt = Date.now() + (16 * 3600 + 43 * 60 + 58) * 1000;
 
 function sampleModel(presetId: string, mode: Mode | "auto"): StorefrontModel {
   const preset =
@@ -199,26 +203,6 @@ function sampleModel(presetId: string, mode: Mode | "auto"): StorefrontModel {
   };
 }
 
-const titles = {
-  essential: [
-    "دفترهای با کیفیت",
-    "برای مطالعه، برنامه‌ریزی و یادداشت روزانه",
-    "مشاهده",
-  ],
-  premium: [
-    "لوازم تحریر با کیفیت",
-    "همراه مطمئن در مطالعه و کار",
-    "خرید از مجموعه",
-  ],
-  marketplace: ["", "", ""],
-  campaign: [
-    "جشنواره تابستانه نوشتار",
-    "منتخب لوازم تحریر برای شروعی تازه",
-    "مشاهده پیشنهادها",
-  ],
-  boutique: ["مجموعه دفترها", "طراحی ساده برای هر سبک نوشتن", "مشاهده مجموعه"],
-};
-
 const palettes = {
   olive: {
     light: {
@@ -263,33 +247,23 @@ function homeModel(
   preset: (typeof presets)[number],
   mode: Mode | "auto",
   displayName: string,
-  palette: keyof typeof palettes,
+  palette: keyof typeof palettes | "default",
   order: number,
+  count: number,
 ): StorefrontModel {
   const { snapshot } = resolveThemeV3(
     {
       sourcePreset: { id: preset.id, version: preset.version },
-      globalOverrides: { ...palettes[palette], appearanceMode: mode },
+      globalOverrides: {
+        ...(palette === "default" ? {} : palettes[palette]),
+        appearanceMode: mode,
+      },
     },
     "physical",
     previewRoutes,
   );
   if (!snapshot) throw new Error("Invalid physical home preview");
-  const [title, description, action] = titles[preset.id];
-  const catalog = {
-    ...physicalCatalog,
-    banner: {
-      title: title!,
-      description,
-      action: action!,
-      categoryId: "notebooks",
-      asset: preset.id === "boutique" ? "green" : "banner",
-    },
-    notice: "ارسال به سراسر کشور",
-    ...(preset.id === "campaign"
-      ? { campaign: { badge: "تا ۳۰٪ تخفیف", endsAt: campaignEndsAt } }
-      : {}),
-  };
+  const { name, description, catalog } = sampleCatalogs[preset.id];
   return {
     modelVersion: 3,
     rendererRef: { id: "telegram-storefront", version: "1.2.0" },
@@ -297,13 +271,15 @@ function homeModel(
       ...snapshot.resolved,
       themeSchemaVersion: 3,
       homePreset: preset.id,
-      displayName,
-      description: "فروشگاه لوازم تحریر",
+      homePresetEdition: "2.0.0",
+      displayName: displayName || name,
+      description,
       logoAsset: "sample-logo",
       navigationStatus: "ready",
-      navigation: navigationOrders[order]!.map(
-        (index) => snapshot.navigation[index]!,
-      ),
+      navigation: [
+        ...navigationOrders[order]!.map((index) => snapshot.navigation[index]!),
+        ...physicalHomeDestinations.slice(0, count - 3),
+      ],
     },
     catalog: params.has("empty") ? { categories: [], items: [] } : catalog,
   };
@@ -314,23 +290,17 @@ export function Sample() {
   const historical = historicalPresets.find(({ id }) => id === initialPreset);
   const [preset, setPreset] = useState(initialPreset ?? "essential");
   const [mode, setMode] = useState<Mode | "auto">("auto");
-  const [name, setName] = useState("نوشتار");
-  const [palette, setPalette] = useState<keyof typeof palettes>("olive");
+  const [name, setName] = useState<string>();
+  const [palette, setPalette] = useState<keyof typeof palettes | "default">(
+    "default",
+  );
   const [order, setOrder] = useState(0);
+  const [count, setCount] = useState(3);
   const selected = presets.find(({ id }) => id === preset) ?? presets[0]!;
   const model =
     historical && preset === historical.id
       ? sampleModel(historical.id, mode)
-      : homeModel(selected, mode, name.trim() || "نوشتار", palette, order);
-  if (!historical) {
-    model.storefront.navigation.push(
-      ...Array.from(testRoutes.keys(), (routeId) => ({
-        routeId,
-        label: routeId,
-        icon: "list",
-      })),
-    );
-  }
+      : homeModel(selected, mode, name?.trim() ?? "", palette, order, count);
   return (
     <>
       {!params.has("clean") && !historical && (
@@ -351,7 +321,7 @@ export function Sample() {
           <label>
             نام فروشگاه{" "}
             <input
-              value={name}
+              value={name ?? sampleCatalogs[selected.id].name}
               maxLength={60}
               onChange={(event) => setName(event.target.value)}
             />
@@ -360,10 +330,14 @@ export function Sample() {
             رنگ‌بندی{" "}
             <select
               value={palette}
-              onChange={(event) =>
-                setPalette(event.target.value === "slate" ? "slate" : "olive")
-              }
+              onChange={(event) => {
+                const value = event.target.value;
+                setPalette(
+                  value === "slate" || value === "olive" ? value : "default",
+                );
+              }}
             >
+              <option value="default">رنگ پیش‌فرض قالب</option>
               <option value="olive">زیتونی</option>
               <option value="slate">آبی خاکستری</option>
             </select>
@@ -371,18 +345,31 @@ export function Sample() {
           <label>
             ترتیب ناوبری پایین{" "}
             <select
-              value={order}
-              onChange={(event) => setOrder(Number(event.target.value))}
+              value={(count - 3) * navigationOrders.length + order}
+              onChange={(event) => {
+                const choice = Number(event.target.value);
+                setOrder(choice % navigationOrders.length);
+                setCount(3 + Math.floor(choice / navigationOrders.length));
+              }}
             >
-              {navigationOrders.map((indices, index) => (
-                <option key={index} value={index}>
-                  {indices
-                    .map(
-                      (position) => ["خانه", "دسته‌بندی", "سبد خرید"][position],
-                    )
-                    .join("، ")}
-                </option>
-              ))}
+              {[3, 4, 5].flatMap((size) =>
+                navigationOrders.map((indices, index) => (
+                  <option
+                    key={`${size}-${index}`}
+                    value={(size - 3) * navigationOrders.length + index}
+                  >
+                    {[
+                      ...indices.map(
+                        (position) =>
+                          ["خانه", "دسته‌بندی", "سبد خرید"][position],
+                      ),
+                      ...physicalHomeDestinations
+                        .slice(0, size - 3)
+                        .map(({ label }) => label),
+                    ].join("، ")}
+                  </option>
+                )),
+              )}
             </select>
           </label>
           <label>
@@ -402,7 +389,7 @@ export function Sample() {
         key={`${preset}-${mode}`}
         model={model}
         assets={assets}
-        extraRoutes={testRoutes}
+        extraRoutes={historical ? testRoutes : undefined}
       />
     </>
   );

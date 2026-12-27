@@ -15,17 +15,25 @@ export type StorefrontModel = {
     description: string;
     logoAsset: string;
     homePreset?: NonNullable<ReturnType<typeof physicalHomePreset>>;
+    homePresetEdition?: "2.0.0";
     navigationStatus: "ready" | "fallback" | "unavailable";
     navigation: { routeId: string; label: string; icon: string }[];
   };
   catalog: {
     categories: { id: string; name: string; asset?: string }[];
     notice?: string;
+    feature?: {
+      title: string;
+      description: string;
+      asset: string;
+      categoryId: string;
+    };
     campaign?: { badge: string; endsAt: number };
     items: {
       id: string;
       categoryId: string;
       name: string;
+      description?: string;
       asset: string;
       priceLabel?: string;
     }[];

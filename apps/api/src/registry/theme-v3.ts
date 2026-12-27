@@ -45,6 +45,8 @@ const destinations = {
   catalog: { icon: "house", label: "خانه" },
   categories: { icon: "layout-grid", label: "دسته‌بندی" },
   cart: { icon: "shopping-cart", label: "سبد خرید" },
+  search: { icon: "search", label: "جست‌وجو" },
+  products: { icon: "list", label: "محصولات" },
 } as const;
 type Route = keyof typeof destinations;
 export const previewRoutes = Object.freeze([
@@ -53,6 +55,16 @@ export const previewRoutes = Object.freeze([
   "cart",
 ] as const);
 type Item = { routeId: Route; label: string; icon: string };
+export const physicalHomeDestinations = [
+  { routeId: "search", ...destinations.search },
+  { routeId: "products", ...destinations.products },
+] as const satisfies readonly Item[];
+
+export function routesForPhysicalHome(
+  routes: readonly Route[],
+): readonly Route[] {
+  return [...routes, ...physicalHomeDestinations.map(({ routeId }) => routeId)];
+}
 type Edits = {
   sourcePreset?: ReleaseRef;
   globalOverrides?: Overrides;
@@ -85,6 +97,7 @@ const icons = [
   "list",
   "shopping-bag",
   "tags",
+  "search",
 ];
 
 export const themeV3Schema = closedObject(
@@ -220,7 +233,7 @@ const presets = [
   }),
 ];
 
-const physicalHomePresets = [
+const firstPhysicalHomePresets = [
   preset("essential", { categories: { presentation: "free" } }),
   preset(
     "premium",
@@ -236,12 +249,104 @@ const physicalHomePresets = [
   preset("boutique", { banner: { layout: "media", radius: "medium" } }),
 ];
 
+export const finalHomePresetVersion = "2.0.0";
+const homePalettes = {
+  essential: [
+    "#FAFAF8",
+    "#172016",
+    "#355B30",
+    "#FFFFFF",
+    "#1C211B",
+    "#F5F7EC",
+    "#B6D69B",
+    "#202B18",
+  ],
+  premium: [
+    "#FFF7F9",
+    "#2B1720",
+    "#87465D",
+    "#FFFFFF",
+    "#281C26",
+    "#FFF1F6",
+    "#F1BCD1",
+    "#35202D",
+  ],
+  marketplace: [
+    "#FAFBFD",
+    "#152138",
+    "#0755BF",
+    "#FFFFFF",
+    "#141E2E",
+    "#EFF5FF",
+    "#A9CDFF",
+    "#111E33",
+  ],
+  campaign: [
+    "#FFFAF8",
+    "#241617",
+    "#B5222E",
+    "#FFFFFF",
+    "#271A1D",
+    "#FFF2ED",
+    "#FFB7B7",
+    "#37181B",
+  ],
+  boutique: [
+    "#FDFBF7",
+    "#241D13",
+    "#785518",
+    "#FFFFFF",
+    "#231E17",
+    "#FAF2DF",
+    "#E6C780",
+    "#32260F",
+  ],
+} as const;
+
+const physicalHomePresets = firstPhysicalHomePresets.map((previous) => {
+  const [
+    surface,
+    text,
+    accent,
+    onAccent,
+    night,
+    nightText,
+    nightAccent,
+    nightOnAccent,
+  ] = homePalettes[previous.id];
+  const components = structuredClone(previous.base.components);
+  if (previous.id === "premium") {
+    components.card.layout = "grid";
+    components.card.surface = "glass";
+    components.banner.layout = "media";
+  }
+  if (previous.id === "boutique") {
+    components.card.layout = "horizontal";
+    components.categories.layout = "grid";
+  }
+  return {
+    ...previous,
+    version: finalHomePresetVersion,
+    base: {
+      ...previous.base,
+      components,
+      light: { surface, text, accent, onAccent },
+      dark: {
+        surface: night,
+        text: nightText,
+        accent: nightAccent,
+        onAccent: nightOnAccent,
+      },
+    },
+  };
+});
+
 export function listPhysicalHomePresets() {
   return structuredClone(physicalHomePresets);
 }
 
 export function physicalHomePreset(ref: ReleaseRef) {
-  return physicalHomePresets.find(
+  return [...physicalHomePresets, ...firstPhysicalHomePresets].find(
     ({ id, version }) => id === ref.id && version === ref.version,
   )?.id;
 }
@@ -322,7 +427,7 @@ export function resolveThemeV3(
     previous.sourcePreset.version === sourcePreset.version;
   const base = samePreset
     ? previous.base
-    : [...presets, ...physicalHomePresets].find(
+    : [...presets, ...firstPhysicalHomePresets, ...physicalHomePresets].find(
         ({ id, version }) =>
           id === sourcePreset?.id && version === sourcePreset.version,
       )?.base;
@@ -336,8 +441,13 @@ export function resolveThemeV3(
   const labels = navigation.map(({ label }) =>
     label.replace(/\s+/gu, " ").toLowerCase(),
   );
+  const allowedRoutes =
+    sourcePreset.version === finalHomePresetVersion
+      ? routesForPhysicalHome(routes)
+      : routes;
   if (
-    effectiveNavigation(navigation, routes).status !== "ready" ||
+    effectiveNavigation(navigation, allowedRoutes).status !== "ready" ||
+    navigation.some(({ routeId }) => !allowedRoutes.includes(routeId)) ||
     new Set(navigation.map(({ routeId }) => routeId)).size !==
       navigation.length ||
     new Set(labels).size !== navigation.length ||

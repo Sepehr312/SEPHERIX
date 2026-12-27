@@ -10,6 +10,7 @@ import {
   effectiveNavigation,
   listExperimentalPresets,
   listPhysicalHomePresets,
+  physicalHomeDestinations,
   type ThemeV3Snapshot,
 } from "../src/registry/theme-v3.ts";
 
@@ -43,6 +44,22 @@ test("redesigned physical presets pin advanced appearance while preserving saved
     components: { card: { radius: "none" } },
   });
   for (const { id, version, base } of listPhysicalHomePresets()) {
+    const historical = resolve({ sourcePreset: { id, version: "1.0.0" } });
+    assert.equal(historical.sourcePreset.version, "1.0.0");
+    assert.deepEqual(
+      resolve({ sourcePreset: historical.sourcePreset }, historical),
+      historical,
+    );
+    assert.notDeepEqual(historical.resolved.light, base.light);
+    const navigation = [...historical.navigation, ...physicalHomeDestinations];
+    assert.deepEqual(
+      resolve({ sourcePreset: { id, version }, navigation }).navigation,
+      navigation,
+    );
+    assert.throws(
+      () => resolve({ sourcePreset: historical.sourcePreset, navigation }),
+      RegistryError,
+    );
     const ref = { id, version };
     const edits = {
       sourcePreset: ref,

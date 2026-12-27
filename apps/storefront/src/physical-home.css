@@ -1,0 +1,297 @@
+.sample-controls label {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.sample-controls input {
+  max-inline-size: 100%;
+}
+
+.storefront[data-home-edition] {
+  --tint: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  --content-inset: 0.65rem;
+  padding-inline: var(--content-inset);
+  gap: 0.55rem;
+  background: var(--surface);
+}
+.storefront[data-home-edition] .preset-heading h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+}
+.storefront[data-home-edition] .preset-heading h1 svg {
+  inline-size: 0.8em;
+  color: var(--accent);
+}
+.storefront[data-home-edition] .search[hidden] {
+  display: none;
+}
+.storefront[data-home-edition] .search {
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+.storefront[data-home-edition] .banner {
+  min-block-size: 12.5rem;
+}
+.storefront[data-home-edition] .banner h2 {
+  max-inline-size: 14ch;
+}
+.storefront[data-home-edition] .banner-copy {
+  inline-size: 51%;
+}
+.storefront[data-home-edition] .action {
+  padding-inline: 0.72rem;
+  font-size: 0.8rem;
+}
+.storefront[data-home-edition]
+  [data-section="buttons"][data-presentation="boxed"] {
+  padding: 0;
+}
+.storefront[data-home-edition] .campaign-pages {
+  margin-block: -0.65rem -0.8rem;
+  position: relative;
+}
+.storefront[data-home-edition] .campaign-pages button {
+  min-block-size: 44px;
+}
+.storefront[data-home-edition] .category-list .surface {
+  border-radius: 0.65rem;
+  padding: 0.4rem 0.25rem;
+}
+.storefront[data-home-edition] .category-list .category-image {
+  inline-size: 100%;
+  aspect-ratio: 1.16;
+  object-fit: cover;
+}
+.storefront[data-home-edition] .product-image {
+  aspect-ratio: 1.35;
+}
+.storefront[data-home-edition] .product-copy {
+  padding-inline: 0.38rem;
+}
+.storefront[data-home-edition] .product-copy h3 {
+  font-size: 0.88rem;
+}
+.storefront[data-home-edition] .product-copy .product-detail {
+  display: block;
+  font-size: 0.72rem;
+}
+.storefront[data-home-edition] .add-product {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.25rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 0.65rem;
+  font-size: 0.75rem;
+}
+.storefront[data-home-edition] .add-product svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  flex: none;
+}
+.storefront[data-home-edition][data-home-preset="campaign"] .add-product svg {
+  display: none;
+}
+.storefront[data-home-edition] .store-signature {
+  align-self: center;
+  margin-block-start: 0;
+}
+
+.storefront[data-home-edition][data-home-preset="essential"] .category-list {
+  padding-block: 0.3rem;
+}
+.storefront[data-home-edition][data-home-preset="essential"]
+  .category-list
+  button {
+  border: 1px solid color-mix(in srgb, var(--ink) 18%, var(--surface));
+  border-radius: 0.65rem;
+}
+
+.storefront[data-home-edition][data-home-preset="premium"] .banner {
+  position: relative;
+  min-block-size: 13.4rem;
+}
+.storefront[data-home-edition][data-home-preset="premium"] .banner-copy {
+  z-index: 1;
+  inline-size: 53%;
+  padding: 0.75rem;
+  margin: 0.5rem;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(7px);
+}
+.storefront[data-home-edition][data-home-preset="premium"] .banner-image {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-position: center 62%;
+}
+.storefront[data-home-edition][data-home-preset="premium"]
+  .category-list
+  .surface {
+  background: var(--tint);
+}
+.storefront[data-home-edition][data-home-preset="premium"]
+  .category-list
+  .category-image {
+  aspect-ratio: 1.75;
+}
+.storefront[data-home-edition][data-home-preset="premium"] .product-copy {
+  position: static;
+  color: var(--ink);
+  background: var(--tint);
+  padding-block-start: 0.35rem;
+  text-align: center;
+}
+.storefront[data-home-edition][data-home-preset="premium"] .product-copy p {
+  color: var(--accent);
+}
+.premium-feature {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: start;
+  padding: 0;
+  overflow: clip;
+  border: 0;
+  border-radius: 0.65rem;
+  background: var(--tint);
+  font-size: 0.75rem;
+}
+.premium-feature span {
+  padding: 0.5rem;
+}
+.feature-image {
+  inline-size: 40%;
+  block-size: 4.25rem;
+  object-fit: cover;
+}
+
+.storefront[data-home-edition][data-home-preset="marketplace"] .category-list {
+  grid-auto-columns: minmax(32%, max-content);
+}
+.storefront[data-home-edition][data-home-preset="marketplace"]
+  .category-list
+  button {
+  border-radius: 0.65rem;
+  padding-inline: 0.35rem;
+}
+.storefront[data-home-edition][data-home-preset="marketplace"]
+  .category-list
+  .surface {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+}
+.storefront[data-home-edition][data-home-preset="marketplace"]
+  .category-list
+  svg {
+  color: var(--accent);
+  margin: 0;
+}
+.storefront[data-home-edition][data-home-preset="marketplace"] .product-image {
+  aspect-ratio: 1.85;
+  object-fit: contain;
+  background: #c9cbd4;
+}
+
+.storefront[data-home-edition][data-home-preset="campaign"] .banner {
+  min-block-size: 16.4rem;
+  background: #9e332b;
+  color: white;
+}
+.storefront[data-home-edition][data-home-preset="campaign"] .banner-image {
+  inline-size: 78%;
+  mask-image: linear-gradient(to right, black 62%, transparent);
+}
+.storefront[data-home-edition][data-home-preset="campaign"] .banner-copy {
+  inline-size: 53%;
+}
+.storefront[data-home-edition][data-home-preset="campaign"] .campaign-badge,
+.storefront[data-home-edition][data-home-preset="campaign"] .action {
+  background: #fff5f0;
+  color: #971a25;
+}
+.storefront[data-home-edition][data-home-preset="campaign"]
+  .campaign-categories {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.storefront[data-home-edition][data-home-preset="campaign"]
+  .campaign-categories
+  .surface {
+  display: grid;
+}
+.storefront[data-home-edition][data-home-preset="campaign"] .campaign-timer {
+  background: #b5222e;
+  color: white;
+  margin-block: 0.65rem;
+}
+.storefront[data-home-edition][data-home-preset="campaign"]
+  .campaign-timer
+  strong {
+  color: var(--ink);
+}
+.storefront[data-home-edition][data-home-preset="campaign"] .products article,
+.storefront[data-home-edition][data-home-preset="boutique"] .products article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+}
+.storefront[data-home-edition][data-home-preset="campaign"] .product-image,
+.storefront[data-home-edition][data-home-preset="boutique"] .product-image {
+  block-size: 100%;
+  grid-column: 2;
+  grid-row: 1;
+  border-radius: inherit;
+}
+.storefront[data-home-edition][data-home-preset="campaign"] .product-copy,
+.storefront[data-home-edition][data-home-preset="boutique"] .product-copy {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  text-align: start;
+}
+.storefront[data-home-edition][data-home-preset="campaign"] .product-copy {
+  font-size: 0.76rem;
+}
+.storefront[data-home-edition][data-home-preset="campaign"] .product-copy h3 {
+  font-size: inherit;
+}
+
+.storefront[data-home-edition][data-home-preset="boutique"] .banner {
+  min-block-size: 14.5rem;
+  background: var(--tint);
+}
+.storefront[data-home-edition][data-home-preset="boutique"] .banner::after {
+  content: none;
+}
+.storefront[data-home-edition][data-home-preset="boutique"] .banner-image {
+  inline-size: 73%;
+  inset-inline-start: auto;
+  mask-image: linear-gradient(to right, black 58%, transparent);
+}
+.storefront[data-home-edition][data-home-preset="boutique"] .banner-copy {
+  color: var(--ink);
+}
+.storefront[data-home-edition][data-home-preset="boutique"] .action {
+  color: var(--on-accent);
+  background: var(--accent);
+  border: 0;
+}
+.boutique-categories {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.storefront[data-home-edition][data-home-preset="boutique"] .products {
+  grid-auto-columns: 100%;
+  scroll-snap-type: inline mandatory;
+}
+.storefront[data-home-edition][data-home-preset="boutique"] .products li {
+  scroll-snap-align: start;
+}
+.storefront[data-home-edition][data-home-preset="boutique"] .products article {
+  min-block-size: 10rem;
+}

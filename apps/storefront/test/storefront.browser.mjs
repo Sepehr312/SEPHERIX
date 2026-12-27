@@ -139,12 +139,12 @@ try {
   await server.listen();
   base = `http://127.0.0.1:${server.httpServer.address().port}/`;
   browser = await chromium.launch({ channel: process.env.SEPHERIX_BROWSER });
-  for (const [preset, landmark] of [
-    ["essential", ".banner"],
-    ["premium", '.products[data-layout="horizontal"]'],
-    ["marketplace", ".preset-notice"],
-    ["campaign", ".campaign-rail"],
-    ["boutique", ".collection-grid"],
+  for (const [preset, landmark, shop, product] of [
+    ["essential", ".banner", "نوشتار", "خودنویس"],
+    ["premium", ".premium-feature", "آورا", "مرطوب‌کننده"],
+    ["marketplace", ".preset-notice", "تک‌زون", "موبایل"],
+    ["campaign", ".campaign-rail", "استایل‌نو", "هودی"],
+    ["boutique", ".boutique-categories", "زرآرا", "انگشتر"],
   ]) {
     for (const mode of ["light", "dark"]) {
       await scenario(
@@ -155,8 +155,12 @@ try {
           const home = page.locator(".storefront");
           assert.equal(await home.getAttribute("data-home-preset"), preset);
           assert.equal(await home.getAttribute("data-mode"), mode);
+          assert.equal(await home.getAttribute("data-home-edition"), "2.0.0");
           assert.equal(await home.getAttribute("dir"), "rtl");
-          await page.locator(landmark).waitFor();
+          await page
+            .getByRole("heading", { name: shop, exact: true })
+            .waitFor();
+          await page.locator(landmark).first().waitFor();
           await page
             .locator("img")
             .evaluateAll((images) =>
@@ -173,10 +177,15 @@ try {
               path: resolve(evidence, `${preset}-${mode}.png`),
             });
           }
-          await page.getByRole("searchbox").fill("خودنویس");
+          if (!(await page.getByRole("searchbox").isVisible())) {
+            await page
+              .getByRole("button", { name: "تمرکز روی جست‌وجو" })
+              .click();
+          }
+          await page.getByRole("searchbox").fill(product);
           assert.equal(await page.locator(".products li").count(), 1);
           if (preset === "marketplace") {
-            await page.getByRole("button", { name: /افزودن خودنویس/ }).click();
+            await page.getByRole("button", { name: /افزودن موبایل/ }).click();
             await page
               .getByRole("button", { name: "سبد خرید، ۱ کالا" })
               .waitFor();
@@ -203,25 +212,29 @@ try {
     await scenario(
       { width: 320, height: 844 },
       "dark",
-      `?preset=essential&clean&test-navigation=${count}`,
+      "?preset=essential",
       async (page) => {
         const nav = page.getByRole("navigation");
+        await page
+          .getByRole("combobox", { name: "ترتیب ناوبری پایین" })
+          .selectOption(String((count - 3) * 6));
         assert.equal(await nav.getByRole("button").count(), count);
         assert(
           await page.evaluate(
             () => document.documentElement.scrollWidth === innerWidth,
           ),
         );
-        await nav
-          .getByRole("button", {
-            name: count === 4 ? "test-fourth" : "test-fifth",
-          })
-          .click();
-        await page
-          .getByRole("region", {
-            name: count === 4 ? "test-fourth" : "test-fifth",
-          })
-          .waitFor();
+        await nav.getByRole("button", { name: "جست‌وجو", exact: true }).click();
+        const searchbox = page.getByRole("searchbox");
+        await searchbox.fill("خودنویس");
+        assert.equal(await page.locator(".products li").count(), 1);
+        if (count === 5) {
+          await nav
+            .getByRole("button", { name: "محصولات", exact: true })
+            .click();
+          assert.equal(await searchbox.inputValue(), "");
+          assert.equal(await page.locator(".products li").count(), 4);
+        }
       },
     );
   }

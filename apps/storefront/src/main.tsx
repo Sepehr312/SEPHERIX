@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/vazirmatn";
 import "./styles.css";
+import "./physical-home.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing root element");

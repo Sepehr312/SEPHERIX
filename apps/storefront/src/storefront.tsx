@@ -3,6 +3,13 @@ import type { CSSProperties, ReactNode } from "react";
 import {
   House,
   LayoutGrid,
+  Headphones,
+  Smartphone,
+  Cable,
+  Gem,
+  Droplet,
+  Shirt,
+  Leaf,
   List,
   NotebookPen,
   PenLine,
@@ -32,6 +39,7 @@ const icons = new Map([
   ["shopping-bag", ShoppingBag],
   ["shopping-cart", ShoppingCart],
   ["tags", Tags],
+  ["search", Search],
 ]);
 const fallback = [
   { routeId: "catalog", label: "خانه", icon: "house" },
@@ -178,17 +186,20 @@ export function Storefront({
 }) {
   const { storefront: theme, catalog } = model;
   const preset = theme.homePreset;
+  const finalHome = theme.homePresetEdition === "2.0.0" ? preset : undefined;
   const [mode, setMode] = useMode(theme.appearanceMode);
   const [route, setRoute] = useState("catalog");
   const [category, setCategory] = useState("");
   const [query, setQuery] = useState("");
+  const [allProducts, setAllProducts] = useState(false);
   const [cart, setCart] = useState<string[]>([]);
   const [campaignSlide, setCampaignSlide] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
   const search = useRef<HTMLInputElement>(null);
-  const { status, items: destinations } = resolveNavigation(
-    theme,
-    extraRoutes.keys(),
-  );
+  const { status, items: destinations } = resolveNavigation(theme, [
+    ...extraRoutes.keys(),
+    ...(finalHome ? ["search", "products"] : []),
+  ]);
   const available =
     model.modelVersion === 3 &&
     theme.themeSchemaVersion === 3 &&
@@ -220,7 +231,9 @@ export function Storefront({
   const campaignRow = useHorizontalScroll<HTMLDivElement>(
     available &&
       active === "catalog" &&
-      preset === "campaign" &&
+      (preset === "campaign" ||
+        finalHome === "essential" ||
+        finalHome === "boutique") &&
       !!catalog.banner,
   );
   const surface = (
@@ -234,6 +247,7 @@ export function Storefront({
   );
 
   function showCategory(id: string) {
+    setAllProducts(false);
     setCategory(id);
     setQuery("");
     setRoute("catalog");
@@ -253,14 +267,32 @@ export function Storefront({
         key={routeId}
         type="button"
         aria-current={active === routeId ? "page" : undefined}
-        onClick={() =>
-          routeId === "catalog" ? showCategory("") : setRoute(routeId)
-        }
+        onClick={() => {
+          if (routeId === "search") {
+            openSearch();
+          } else if (routeId === "products") {
+            showCategory("");
+            setAllProducts(true);
+            requestAnimationFrame(() =>
+              document.getElementById("products")?.focus(),
+            );
+          } else if (routeId === "catalog") {
+            showCategory("");
+          } else {
+            setRoute(routeId);
+          }
+        }}
       >
         {Icon && <Icon aria-hidden="true" />}
         <span>{label}</span>
       </button>
     );
+  }
+
+  function openSearch() {
+    setRoute("catalog");
+    setSearchOpen(true);
+    requestAnimationFrame(() => search.current?.focus());
   }
 
   function image(asset: string | undefined, className: string) {
@@ -269,8 +301,12 @@ export function Storefront({
   }
 
   const categoryIcons = [NotebookPen, PenLine, Tags, ShoppingBag];
+  const techIcons = [Headphones, Smartphone, Cable];
   const categories = catalog.categories.map(({ id, name, asset }, index) => {
-    const Icon = categoryIcons[index % categoryIcons.length]!;
+    const Icon =
+      finalHome === "marketplace"
+        ? techIcons[index % techIcons.length]!
+        : categoryIcons[index % categoryIcons.length]!;
     return (
       <button
         key={id}
@@ -281,7 +317,9 @@ export function Storefront({
         {surface(
           "categories",
           <>
-            {preset === "essential" || preset === "premium" ? (
+            {preset === "essential" ||
+            (preset === "premium" && !finalHome) ||
+            finalHome === "marketplace" ? (
               <Icon aria-hidden="true" />
             ) : preset !== "marketplace" ? (
               image(asset, "category-image")
@@ -293,20 +331,50 @@ export function Storefront({
     );
   });
   const { banner } = catalog;
-  const campaignCategories =
-    preset === "campaign"
-      ? catalog.categories
-          .filter(({ id, asset }) => id !== banner?.categoryId && !!asset)
-          .slice(0, 2)
-      : [];
+  const carousel =
+    preset === "campaign" ||
+    finalHome === "essential" ||
+    finalHome === "boutique";
+  const campaignCategories = carousel
+    ? catalog.categories
+        .filter(({ id, asset }) => id !== banner?.categoryId && !!asset)
+        .slice(0, 2)
+    : [];
   const home = active === "catalog" ? preset : undefined;
-  const gallery = home === "boutique" && !category && !query.trim();
+  const gallery =
+    home === "boutique" && !finalHome && !category && !query.trim();
+  const featuredPair =
+    finalHome &&
+    finalHome !== "marketplace" &&
+    finalHome !== "boutique" &&
+    !category &&
+    !query.trim() &&
+    !allProducts;
+  const shown = gallery
+    ? visible.slice(0, 3)
+    : featuredPair
+      ? visible.slice(0, 2)
+      : visible;
+  const brand =
+    finalHome &&
+    {
+      essential: Leaf,
+      premium: Droplet,
+      marketplace: Smartphone,
+      campaign: Shirt,
+      boutique: Gem,
+    }[finalHome];
+  const BrandIcon = brand || null;
+  const compactSearch =
+    finalHome === "premium" ||
+    finalHome === "campaign" ||
+    finalHome === "boutique";
   const productTitle = {
-    essential: "محصولات محبوب",
-    premium: "پیشنهاد ویژه",
-    marketplace: "پرفروش‌ترین‌ها",
+    essential: finalHome ? "پیشنهادهای منتخب" : "محصولات محبوب",
+    premium: finalHome ? "محصولات محبوب" : "پیشنهاد ویژه",
+    marketplace: finalHome ? "پیشنهادهای پرفروش" : "پرفروش‌ترین‌ها",
     campaign: "پیشنهادهای ویژه",
-    boutique: "منتخب مجموعه‌ها",
+    boutique: finalHome ? `منتخب ${theme.displayName}` : "منتخب مجموعه‌ها",
   };
   const bannerPanel = (
     title: string,
@@ -355,6 +423,9 @@ export function Storefront({
       dir="rtl"
       data-mode={mode}
       data-home-preset={home}
+      data-home-edition={
+        home && finalHome ? theme.homePresetEdition : undefined
+      }
       style={paletteStyle(theme[mode]) as CSSProperties}
     >
       {surface(
@@ -365,12 +436,15 @@ export function Storefront({
               <button
                 type="button"
                 aria-label="تمرکز روی جست‌وجو"
-                onClick={() => search.current?.focus()}
+                onClick={openSearch}
               >
                 <Search aria-hidden="true" />
               </button>
               <div>
-                <h1>{theme.displayName}</h1>
+                <h1>
+                  {BrandIcon && <BrandIcon aria-hidden="true" />}
+                  {theme.displayName}
+                </h1>
                 {theme.description && <p>{theme.description}</p>}
               </div>
               <button
@@ -408,7 +482,10 @@ export function Storefront({
               </button>
             </div>
           )}
-          <label className="search">
+          <label
+            className="search"
+            hidden={!!home && compactSearch && !searchOpen}
+          >
             <Search aria-hidden="true" />
             <input
               ref={search}
@@ -434,7 +511,7 @@ export function Storefront({
         <>
           {banner && preset !== "marketplace" && (
             <section aria-label={banner.title}>
-              {preset === "campaign" ? (
+              {carousel ? (
                 <>
                   <div
                     className="campaign-rail"
@@ -461,7 +538,7 @@ export function Storefront({
                     <div
                       className="campaign-pages"
                       role="group"
-                      aria-label="بنرهای جشنواره"
+                      aria-label="بنرهای فروشگاه"
                     >
                       {[
                         banner.title,
@@ -486,7 +563,7 @@ export function Storefront({
               )}
             </section>
           )}
-          {preset === "campaign" && catalog.campaign && (
+          {preset === "campaign" && !finalHome && catalog.campaign && (
             <CampaignTimer endsAt={catalog.campaign.endsAt} />
           )}
           {categories.length > 0 &&
@@ -498,7 +575,7 @@ export function Storefront({
                 className="category-list"
                 data-layout={theme.components.categories.layout}
               >
-                {preset === "marketplace" && (
+                {preset === "marketplace" && !finalHome && (
                   <button
                     type="button"
                     aria-pressed={!category}
@@ -516,30 +593,53 @@ export function Storefront({
               {catalog.notice}
             </p>
           )}
-          {preset === "boutique" && catalog.categories.length > 0 && (
-            <section className="collection-grid" aria-label="مجموعه‌ها">
-              {catalog.categories.slice(0, 3).map(({ id, name, asset }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => browseCategory(id)}
-                >
-                  {image(
-                    catalog.items.find((item) => item.categoryId === id)
-                      ?.asset ?? asset,
-                    "collection-image",
-                  )}
-                  <span>
-                    {name} <span aria-hidden="true">←</span>
-                  </span>
+          {finalHome === "boutique" && catalog.categories.length > 0 && (
+            <section aria-labelledby="collections">
+              <div className="section-heading">
+                <h2 id="collections">دسته‌های مجموعه‌ها</h2>
+                <button type="button" onClick={() => showCategory("")}>
+                  مشاهده همه ←
                 </button>
-              ))}
+              </div>
+              <div className="category-list boutique-categories">
+                {categories}
+              </div>
             </section>
           )}
+          {preset === "boutique" &&
+            !finalHome &&
+            catalog.categories.length > 0 && (
+              <section className="collection-grid" aria-label="مجموعه‌ها">
+                {catalog.categories.slice(0, 3).map(({ id, name, asset }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => browseCategory(id)}
+                  >
+                    {image(
+                      catalog.items.find((item) => item.categoryId === id)
+                        ?.asset ?? asset,
+                      "collection-image",
+                    )}
+                    <span>
+                      {name} <span aria-hidden="true">←</span>
+                    </span>
+                  </button>
+                ))}
+              </section>
+            )}
           <section aria-labelledby="products">
             <div className="section-heading">
-              <h2 id="products">{preset ? productTitle[preset] : "محصولات"}</h2>
-              <button type="button" onClick={() => showCategory("")}>
+              <h2 id="products" tabIndex={finalHome ? -1 : undefined}>
+                {preset ? productTitle[preset] : "محصولات"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  showCategory("");
+                  setAllProducts(true);
+                }}
+              >
                 {preset ? "مشاهده همه ←" : "همه ‹"}
               </button>
             </div>
@@ -548,8 +648,11 @@ export function Storefront({
                 className="category-list campaign-categories"
                 aria-label="دسته‌های پیشنهادها"
               >
-                {categories.slice(0, 3)}
+                {finalHome ? categories : categories.slice(0, 3)}
               </section>
+            )}
+            {finalHome === "campaign" && catalog.campaign && (
+              <CampaignTimer endsAt={catalog.campaign.endsAt} />
             )}
             {visible.length > 0 ? (
               <ul
@@ -558,7 +661,7 @@ export function Storefront({
                 data-layout={theme.components.card.layout}
                 data-collection-strip={gallery || undefined}
               >
-                {(gallery ? visible.slice(0, 3) : visible).map((item) => (
+                {shown.map((item) => (
                   <li key={item.id}>
                     {surface(
                       "card",
@@ -578,8 +681,14 @@ export function Storefront({
                         {!gallery && (
                           <div className="product-copy">
                             <h3>{item.name}</h3>
+                            {item.description && (
+                              <span className="product-detail">
+                                {item.description}
+                              </span>
+                            )}
                             {item.priceLabel && <p>{item.priceLabel}</p>}
-                            {(preset === "essential" ||
+                            {(finalHome ||
+                              preset === "essential" ||
                               preset === "marketplace") && (
                               <button
                                 type="button"
@@ -589,7 +698,14 @@ export function Storefront({
                                   setCart((items) => [...items, item.id])
                                 }
                               >
-                                افزودن +
+                                {finalHome ? (
+                                  <>
+                                    <ShoppingCart aria-hidden="true" />
+                                    افزودن به سبد
+                                  </>
+                                ) : (
+                                  "افزودن +"
+                                )}
                               </button>
                             )}
                           </div>
@@ -607,6 +723,20 @@ export function Storefront({
               </p>
             )}
           </section>
+          {finalHome === "premium" && catalog.feature && (
+            <button
+              type="button"
+              className="premium-feature"
+              onClick={() => browseCategory(catalog.feature!.categoryId)}
+            >
+              <span>
+                <strong>{catalog.feature.title}</strong>
+                <br />
+                {catalog.feature.description}
+              </span>
+              {image(catalog.feature.asset, "feature-image")}
+            </button>
+          )}
           {preset && (
             <p className="store-signature">
               برگرفته از <bdi lang="en">SEPHERIX</bdi>
