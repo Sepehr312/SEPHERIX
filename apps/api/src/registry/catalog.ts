@@ -27,6 +27,7 @@ interface Release extends ReleaseRef {
 
 interface Template extends Release {
   kind: "template";
+  previewRoutes?: readonly ("catalog" | "categories" | "cart")[];
   projectType: ProjectType;
   channel: "telegram";
   coreRef: ReleaseRef;

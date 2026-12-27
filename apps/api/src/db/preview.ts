@@ -24,7 +24,7 @@ export function createPreviewStorage(pool: Pool) {
       session: Session,
       scope: Scope,
       revision: number,
-      modelVersion: 1 | 2,
+      modelVersion: 1 | 2 | 3,
       digest: string,
       idleSeconds: number,
     ) {

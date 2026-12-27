@@ -38,7 +38,11 @@ import {
   templateId,
   type ProjectType,
 } from "../src/registry/catalog.ts";
-import { rendererV2Ref, themeV2Catalog } from "../src/registry/catalog.ts";
+import { rendererV2Ref } from "../src/registry/catalog.ts";
+import {
+  createVisualBuilderRegistry,
+  rendererV3Ref,
+} from "../src/registry/experimental.ts";
 import { createRegistry } from "../src/registry/registry.ts";
 import { createTelegramOidc } from "../src/telegram-oidc.ts";
 
@@ -194,10 +198,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     await secondApi.close();
     await secondPool.end();
   });
-  const stagedRegistry = createRegistry(themeV2Catalog(), [
-    rendererRef,
-    rendererV2Ref,
-  ]);
+  const stagedRegistry = createVisualBuilderRegistry();
   let previewRegistry = stagedRegistry;
   let previewRegistryFailure: Error | undefined;
   for (const api of [app, secondApi]) {
@@ -1067,6 +1068,94 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
         enabled: false,
         intensity: 0,
       });
+      const v3 = {
+        ...v2,
+        templateRef: { id: templateId(type), version: "1.2.0" },
+        rendererRef: rendererV3Ref,
+        themeRef: { id: "store-default", version: "3.0.0" },
+        settings: {
+          ...v2.settings,
+          theme: {
+            sourcePreset: { id: "floating-glass", version: "1.0.0" },
+            components: { card: { surface: "glass", glassIntensity: 85 } },
+          },
+        },
+      };
+      const upgradeV3 = { expectedRevision: revision, selection: v3 };
+      assert.equal(
+        (await put(id, upgradeV3)).json().fieldPath,
+        "/upgradeThemeSchema",
+      );
+      const explicit = { ...upgradeV3, upgradeThemeSchema: true };
+      assert.equal((await put(id, explicit, other.headers)).statusCode, 404);
+      const savedV3 = await put(id, explicit);
+      assert.equal(savedV3.statusCode, 200, savedV3.body);
+      assert.equal((await put(id, explicit)).statusCode, 409);
+      const revisionV3 = revision + 1;
+      assert.equal(savedV3.json().revision, revisionV3);
+      assert.equal(
+        (await issue(id, revisionV3, owner.headers, app, [1, 2])).json().code,
+        "MODEL_VERSION_UNSUPPORTED",
+      );
+      assert.equal(
+        (await issue(id, revision, owner.headers, app, [3])).json().code,
+        "MODEL_VERSION_UNSUPPORTED",
+      );
+      for (const [candidateRevision, version] of [
+        [revisionV3, 2],
+        [revision, 3],
+      ] as const) {
+        const rejected = await storage.issue(
+          actor(owner),
+          { tenantId: first.tenantId, projectId: id },
+          candidateRevision,
+          version,
+          randomBytes(32).toString("hex"),
+          auth.idleSeconds,
+        );
+        assert.equal(rejected?.scopeValid, false);
+      }
+      assert.equal(
+        (await issue(id, revisionV3, other.headers, app, [3])).statusCode,
+        404,
+      );
+      const grantV3 = await issue(
+        id,
+        revisionV3,
+        owner.headers,
+        app,
+        [1, 2, 3],
+      );
+      assert.equal(grantV3.statusCode, 201, grantV3.body);
+      assert.equal(grantV3.json().modelVersion, 3);
+      const tokenV3 = grantV3.json().previewToken;
+      const reset = await put(id, {
+        expectedRevision: revisionV3,
+        selection: { ...v3, settings: { ...v3.settings, theme: {} } },
+      });
+      assert.equal(reset.statusCode, 200, reset.body);
+      assert.equal(
+        reset.json().configuration.settings.theme.resolved.components.card
+          .effectiveGlassIntensity,
+        0,
+      );
+      const historicalV3 = await read(tokenV3);
+      assert.equal(historicalV3.statusCode, 200, historicalV3.body);
+      const historicTheme = historicalV3.json().storefront;
+      assert.equal(historicalV3.json().revision, revisionV3);
+      assert.equal(historicTheme.components.card.effectiveGlassIntensity, 85);
+      assert.equal(historicTheme.navigationStatus, "ready");
+      assert.deepEqual(
+        historicTheme.navigation.map(
+          ({ routeId }: { routeId: string }) => routeId,
+        ),
+        ["catalog", "categories", "cart"],
+      );
+      assert.equal((await read(tokenV3, other.headers)).statusCode, 404);
+      assert.deepEqual(
+        (await read(token)).json().storefront,
+        model.json().storefront,
+      );
     }
     assert.deepEqual(
       (await read(renewedToken)).json().storefront,

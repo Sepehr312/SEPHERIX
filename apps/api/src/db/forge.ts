@@ -89,14 +89,8 @@ export function createForgeStorage(
         assertRevision(expectedRevision, 0);
         if ((project.draftRevision ?? 0) !== expectedRevision)
           throw new DraftConflictError();
-        const configuration = releaseRegistry.resolve(selection, {
-          storedProjectType: project.projectType ?? undefined,
-        });
-        if (
-          configuration.settingsSchemaVersions.theme === 2 &&
-          project.draftRevision !== null &&
-          !upgradeThemeSchema
-        ) {
+        let previousConfiguration;
+        if (project.draftRevision !== null) {
           const [head] = await tx
             .select({ configuration: forgeDraftRevisions.configuration })
             .from(forgeDraftRevisions)
@@ -107,8 +101,28 @@ export function createForgeStorage(
                 eq(forgeDraftRevisions.revision, project.draftRevision),
               ),
             );
-          if (head?.configuration.settingsSchemaVersions.theme !== 2)
-            throw new RegistryError("INVALID_SELECTION", "/upgradeThemeSchema");
+          if (!head) throw new TenantAccessError("not_found");
+          previousConfiguration = head.configuration;
+        }
+
+        const previousThemeVersion =
+          previousConfiguration?.settingsSchemaVersions.theme;
+        const configuration = releaseRegistry.resolve(selection, {
+          storedProjectType: project.projectType ?? undefined,
+          storedThemeV3:
+            previousThemeVersion === 3
+              ? previousConfiguration?.settings.theme
+              : undefined,
+        });
+        const nextThemeVersion = configuration.settingsSchemaVersions.theme;
+        if (
+          !upgradeThemeSchema &&
+          ((nextThemeVersion === 3 && previousThemeVersion !== 3) ||
+            (nextThemeVersion === 2 &&
+              previousThemeVersion !== undefined &&
+              previousThemeVersion !== 2))
+        ) {
+          throw new RegistryError("INVALID_SELECTION", "/upgradeThemeSchema");
         }
         if (configuration.settings.template.logoAssetId !== undefined) {
           throw new RegistryError(
