@@ -90,6 +90,7 @@ const physicalCatalog: StorefrontModel["catalog"] = {
 };
 
 function sampleModel(presetId: string, mode: Mode | "auto"): StorefrontModel {
+  const classic = presetId === "classic";
   const preset = presets.find(({ id }) => id === presetId) ?? presets[1]!;
   const intensity = params.get("glass");
   const glassIntensity =
@@ -102,41 +103,47 @@ function sampleModel(presetId: string, mode: Mode | "auto"): StorefrontModel {
       globalOverrides: {
         appearanceMode: mode,
         light: {
-          surface: "#F6F3EA",
-          text: "#272921",
-          accent: "#365B32",
+          surface: classic ? "#EEF6F3" : "#F6F3EA",
+          text: classic ? "#152A56" : "#272921",
+          accent: classic ? "#152A56" : "#365B32",
           onAccent: "#FFFFFF",
         },
         dark: {
-          surface: "#232524",
-          text: "#F4F1E7",
-          accent: "#B7D89F",
+          surface: classic ? "#111D31" : "#232524",
+          text: classic ? "#EAF2FF" : "#F4F1E7",
+          accent: classic ? "#BDD7FD" : "#B7D89F",
           onAccent: "#20271D",
         },
       },
       components: {
-        banner: {
-          colors: {
-            surface: { light: "#E9DFCF", dark: "#E9DFCF" },
-            text: { light: "#25251D", dark: "#25251D" },
-            accent: { light: "#365B32", dark: "#365B32" },
-            onAccent: { light: "#FFFFFF", dark: "#FFFFFF" },
-          },
-        },
-        buttons: {
-          colors: {
-            surface: { light: "#E9DFCF", dark: "#E9DFCF" },
-            text: { light: "#25251D", dark: "#25251D" },
-            accent: { light: "#365B32", dark: "#365B32" },
-            onAccent: { light: "#FFFFFF", dark: "#FFFFFF" },
-          },
-          presentation: "free",
-        },
+        banner: classic
+          ? { presentation: "free", layout: "wide" }
+          : {
+              colors: {
+                surface: { light: "#E9DFCF", dark: "#E9DFCF" },
+                text: { light: "#25251D", dark: "#25251D" },
+                accent: { light: "#365B32", dark: "#365B32" },
+                onAccent: { light: "#FFFFFF", dark: "#FFFFFF" },
+              },
+            },
+        buttons: classic
+          ? { presentation: "free" }
+          : {
+              colors: {
+                surface: { light: "#E9DFCF", dark: "#E9DFCF" },
+                text: { light: "#25251D", dark: "#25251D" },
+                accent: { light: "#365B32", dark: "#365B32" },
+                onAccent: { light: "#FFFFFF", dark: "#FFFFFF" },
+              },
+              presentation: "free",
+            },
         card: {
           ...(glassIntensity === undefined
             ? {}
             : { surface: "glass", glassIntensity }),
-          ...(params.has("test-horizontal") || params.has("test-card-layout")
+          ...(classic ||
+          params.has("test-horizontal") ||
+          params.has("test-card-layout")
             ? { layout: "horizontal" }
             : {}),
           ...(params.has("test-divider")
@@ -147,7 +154,11 @@ function sampleModel(presetId: string, mode: Mode | "auto"): StorefrontModel {
             : {}),
         },
         categories: {
-          ...(preset.id === "floating-glass" ? { radius: "medium" } : {}),
+          ...(classic
+            ? { layout: "list", presentation: "free" }
+            : preset.id === "floating-glass"
+              ? { radius: "medium" }
+              : {}),
           ...(params.has("test-horizontal") ? { layout: "horizontal" } : {}),
         },
         ...(preset.id === "floating-glass"
@@ -216,6 +227,7 @@ export function Sample() {
               value={preset}
               onChange={(event) => setPreset(event.target.value)}
             >
+              <option value="classic">کلاسیک</option>
               {presets.map(({ id }, index) => (
                 <option key={id} value={id}>
                   {labels[index]}
@@ -240,6 +252,17 @@ export function Sample() {
         key={mode}
         model={sampleModel(preset, mode)}
         assets={assets}
+        classicHome={
+          preset === "classic"
+            ? {
+                attribution: {
+                  canRemove: params.has("test-purchased"),
+                  hidden: params.has("test-hide-attribution"),
+                  href: params.get("test-attribution-link") ?? undefined,
+                },
+              }
+            : undefined
+        }
         extraRoutes={testRoutes}
       />
     </>

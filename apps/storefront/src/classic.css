@@ -1,0 +1,166 @@
+﻿.storefront.storefront-classic {
+  max-inline-size: 40rem;
+  min-block-size: 100dvh;
+  border-radius: 0;
+  box-shadow: none;
+  padding-block: env(safe-area-inset-top, 0px)
+    calc(
+      5.75rem +
+        max(
+          env(safe-area-inset-bottom, 0px),
+          var(--tg-content-safe-area-inset-bottom, 0px)
+        )
+    );
+  gap: 0;
+}
+
+.storefront-classic .store-heading {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  padding: 0.5rem 0;
+}
+
+.storefront-classic .store-heading h1 {
+  grid-column: 2;
+  justify-content: center;
+  font-size: 1.05rem;
+}
+
+.storefront-classic .search {
+  margin-block-end: 0.65rem;
+}
+
+.storefront-classic .banner {
+  display: flex;
+  flex-direction: column-reverse;
+  text-align: center;
+}
+
+.storefront-classic [data-section="banner"] .banner-image {
+  inline-size: 100%;
+  block-size: auto;
+  min-block-size: 0;
+  aspect-ratio: 1.18;
+  object-fit: cover;
+}
+
+.storefront-classic [data-section="banner"][data-layout="media"] .banner-image {
+  aspect-ratio: 1.65;
+}
+
+.storefront-classic .banner-copy {
+  padding: 1.65rem 1rem 1.85rem;
+  align-items: center;
+}
+
+.storefront-classic .banner-copy h2 {
+  font-size: clamp(1.35rem, 6vw, 2rem);
+}
+
+.storefront-classic .action {
+  border: 1px solid currentColor;
+  border-radius: var(--radius, 0);
+}
+
+.storefront-classic .category-list {
+  margin-block: 1rem;
+}
+
+.storefront-classic .category-list .surface {
+  display: grid;
+  justify-items: center;
+  padding: 0.6rem;
+}
+
+.storefront-classic .category-list[data-layout="list"] .category-image {
+  inline-size: min(100%, 9rem);
+  block-size: auto;
+  aspect-ratio: 1.6;
+  object-fit: contain;
+}
+
+.storefront-classic .category-list[data-layout="list"] .surface {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding-block: 1rem;
+}
+
+.storefront-classic .category-list[data-layout="list"] button + button {
+  border-block-start: 1px solid
+    color-mix(in srgb, var(--ink) 17%, var(--surface));
+}
+
+.storefront-classic .classic-attribution {
+  padding: 1.5rem 0.5rem 0.75rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: color-mix(in srgb, var(--ink) 80%, var(--surface));
+}
+
+.storefront-classic .classic-attribution a {
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+}
+
+.storefront-classic > [data-section="navigation"],
+.storefront-classic > .fallback {
+  position: fixed;
+  z-index: 5;
+  inset-block-end: 0;
+  inset-inline: 0;
+  inline-size: min(100%, 40rem);
+  margin: 0 auto;
+  padding: 0.35rem max(0.65rem, env(safe-area-inset-right))
+    max(
+      0.35rem,
+      env(safe-area-inset-bottom),
+      var(--tg-content-safe-area-inset-bottom, 0px)
+    )
+    max(0.65rem, env(safe-area-inset-left));
+  border-block-start: 1px solid
+    color-mix(in srgb, var(--ink) 22%, var(--surface));
+}
+
+.storefront-classic > .fallback {
+  background: var(--surface);
+}
+.storefront-classic [data-section="banner"][data-layout="wide"] .banner-image {
+  position: static;
+  inline-size: 100%;
+  mask-image: none;
+}
+
+.storefront-classic [data-section="banner"] .banner-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1rem;
+  min-block-size: 11rem;
+}
+
+.storefront-classic [data-section="banner"] .banner-copy h2 {
+  align-self: stretch;
+  text-align: start;
+}
+
+.storefront-classic > [data-section="navigation"] nav {
+  flex-wrap: nowrap;
+}
+
+.storefront-classic > [data-section="navigation"] button {
+  min-inline-size: 44px;
+  overflow-wrap: anywhere;
+}
+
+.storefront-classic
+  > [data-section="navigation"][data-layout="flexible"]
+  button {
+  flex-basis: 0;
+}
+
+.storefront-classic a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

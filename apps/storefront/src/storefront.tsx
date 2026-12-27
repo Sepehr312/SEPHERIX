@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { resolveNavigation, type Mode, type StorefrontModel } from "./model.ts";
 import { contrast } from "../../api/src/registry/contrast.ts";
+import { ClassicHome, type ClassicHomeOptions } from "./classic-home.tsx";
 import { useHorizontalScroll } from "./use-horizontal-scroll.ts";
 
 type Theme = StorefrontModel["storefront"];
@@ -130,10 +131,12 @@ export function Storefront({
   model,
   assets,
   extraRoutes = new Map(),
+  classicHome,
 }: {
   model: StorefrontModel;
   assets: ReadonlyMap<string, string>;
   extraRoutes?: ReadonlyMap<string, ReactNode>;
+  classicHome?: ClassicHomeOptions;
 }) {
   const { storefront: theme, catalog } = model;
   const [mode, setMode] = useMode(theme.appearanceMode);
@@ -228,6 +231,78 @@ export function Storefront({
   ));
   const { banner } = catalog;
 
+  const homeBanner = banner && (
+    <section aria-label={banner.title}>
+      {surface(
+        "banner",
+        <div className="banner">
+          <div className="banner-copy">
+            <h2>{banner.title}</h2>
+            {surface(
+              "buttons",
+              <button
+                className="action"
+                type="button"
+                onClick={() => showCategory(banner.categoryId)}
+              >
+                {banner.action}
+              </button>,
+            )}
+          </div>
+          {image(banner.asset, "banner-image")}
+        </div>,
+      )}
+    </section>
+  );
+  const homeCategories = categories.length > 0 && (
+    <section
+      ref={categoryRow}
+      aria-label="دسته‌بندی‌ها"
+      className="category-list"
+      data-layout={theme.components.categories.layout}
+    >
+      {categories}
+    </section>
+  );
+  const homeProducts = (
+    <section aria-labelledby="products">
+      <div className="section-heading">
+        <h2 id="products">محصولات</h2>
+        <button type="button" onClick={() => showCategory("")}>
+          همه ‹
+        </button>
+      </div>
+      {visible.length > 0 ? (
+        <ul
+          ref={productRow}
+          className="products"
+          data-layout={theme.components.card.layout}
+        >
+          {visible.map((item) => (
+            <li key={item.id}>
+              {surface(
+                "card",
+                <article>
+                  {image(item.asset, "product-image")}
+                  <div className="product-copy">
+                    <h3>{item.name}</h3>
+                    {item.priceLabel && <p>{item.priceLabel}</p>}
+                  </div>
+                </article>,
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p role="status">
+          {catalog.items.length
+            ? "محصولی با این فیلتر پیدا نشد."
+            : "کاتالوگ خالی است."}
+        </p>
+      )}
+    </section>
+  );
+
   if (!available)
     return (
       <main
@@ -241,7 +316,11 @@ export function Storefront({
 
   return (
     <main
-      className="storefront"
+      className={
+        classicHome && active === "catalog"
+          ? "storefront storefront-classic"
+          : "storefront"
+      }
       dir="rtl"
       data-mode={mode}
       style={paletteStyle(theme[mode]) as CSSProperties}
@@ -288,79 +367,21 @@ export function Storefront({
           {fallback.map(navButton)}
         </nav>
       )}
-      {active === "catalog" && (
-        <>
-          {banner && (
-            <section aria-label={banner.title}>
-              {surface(
-                "banner",
-                <div className="banner">
-                  <div className="banner-copy">
-                    <h2>{banner.title}</h2>
-                    {surface(
-                      "buttons",
-                      <button
-                        className="action"
-                        type="button"
-                        onClick={() => showCategory(banner.categoryId)}
-                      >
-                        {banner.action}
-                      </button>,
-                    )}
-                  </div>
-                  {image(banner.asset, "banner-image")}
-                </div>,
-              )}
-            </section>
-          )}
-          {categories.length > 0 && (
-            <section
-              ref={categoryRow}
-              aria-label="دسته‌بندی‌ها"
-              className="category-list"
-              data-layout={theme.components.categories.layout}
-            >
-              {categories}
-            </section>
-          )}
-          <section aria-labelledby="products">
-            <div className="section-heading">
-              <h2 id="products">محصولات</h2>
-              <button type="button" onClick={() => showCategory("")}>
-                همه ‹
-              </button>
-            </div>
-            {visible.length > 0 ? (
-              <ul
-                ref={productRow}
-                className="products"
-                data-layout={theme.components.card.layout}
-              >
-                {visible.map((item) => (
-                  <li key={item.id}>
-                    {surface(
-                      "card",
-                      <article>
-                        {image(item.asset, "product-image")}
-                        <div className="product-copy">
-                          <h3>{item.name}</h3>
-                          {item.priceLabel && <p>{item.priceLabel}</p>}
-                        </div>
-                      </article>,
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p role="status">
-                {catalog.items.length
-                  ? "محصولی با این فیلتر پیدا نشد."
-                  : "کاتالوگ خالی است."}
-              </p>
-            )}
-          </section>
-        </>
-      )}
+      {active === "catalog" &&
+        (classicHome ? (
+          <ClassicHome
+            banner={homeBanner}
+            categories={homeCategories}
+            products={homeProducts}
+            options={classicHome}
+          />
+        ) : (
+          <>
+            {homeBanner}
+            {homeCategories}
+            {homeProducts}
+          </>
+        ))}
       {active === "categories" && (
         <section>
           <h2>دسته‌بندی‌ها</h2>

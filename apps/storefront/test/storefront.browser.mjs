@@ -541,6 +541,80 @@ try {
   console.log(
     "Passed 10 preset/mode combinations, 4 viewports, RTL scrolling and inputs, 3–5 destinations, and 101 glass intensities per mode.",
   );
+  for (const mode of ["light", "dark"]) {
+    await scenario(mobile, mode, "?preset=classic&clean", async (page) => {
+      const home = page.locator(".storefront-classic");
+      const signature = home.locator(".classic-attribution");
+      const nav = home.locator('[data-section="navigation"]');
+      assert.equal(await home.getAttribute("dir"), "rtl");
+      assert.equal(await home.getAttribute("data-mode"), mode);
+      assert.equal(await home.locator("footer").count(), 0);
+      assert.equal(await signature.locator("a").count(), 0);
+      assert.match(await signature.innerText(), /SEPHERIX/);
+      assert.equal(await nav.locator("button").count(), 3);
+      const initial = await nav.boundingBox();
+      await signature.scrollIntoViewIfNeeded();
+      assert.deepEqual(await nav.boundingBox(), initial);
+      assert(
+        await home.evaluate((node) => node.scrollWidth <= node.clientWidth),
+      );
+      await page.evaluate(() => document.scrollingElement?.scrollTo(0, 0));
+      if (evidence)
+        await page.screenshot({
+          path: resolve(evidence, "classic-" + mode + ".png"),
+        });
+    });
+  }
+  await scenario(
+    mobile,
+    "light",
+    "?preset=classic&clean&test-horizontal&test-navigation=5",
+    async (page) => {
+      const home = page.locator(".storefront-classic");
+      assert.equal(await home.locator("nav button").count(), 5);
+      for (const selector of [".category-list", ".products"]) {
+        const row = home.locator(selector);
+        assert.equal(
+          await row.evaluate(
+            (element) => getComputedStyle(element).scrollbarWidth,
+          ),
+          "none",
+        );
+        await row.evaluate((element) => {
+          element.scrollLeft = -element.scrollWidth;
+        });
+        assert((await row.evaluate((element) => element.scrollLeft)) < 0);
+        await page.clock.fastForward(4200);
+        await waitForOffset(page, row, 0);
+      }
+    },
+  );
+  for (const [query, visible, href] of [
+    [
+      "test-hide-attribution&test-attribution-link=javascript%3Aalert(1)",
+      true,
+      null,
+    ],
+    [
+      "test-attribution-link=https%3A%2F%2Fexample.com%2F",
+      true,
+      "https://example.com/",
+    ],
+    ["test-hide-attribution&test-purchased", false, null],
+  ]) {
+    await scenario(
+      mobile,
+      "light",
+      "?preset=classic&clean&" + query,
+      async (page) => {
+        const signature = page.locator(".classic-attribution");
+        assert.equal(await signature.isVisible(), visible);
+        assert.equal(await signature.locator("a").count(), href ? 1 : 0);
+        if (href)
+          assert.equal(await signature.locator("a").getAttribute("href"), href);
+      },
+    );
+  }
   if (process.env.STOREFRONT_CROSS_BROWSER === "1") {
     await browser.close();
     for (const engine of [firefox, webkit]) {
