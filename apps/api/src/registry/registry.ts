@@ -185,13 +185,34 @@ function normalize(
   path: string,
 ) {
   const settings = { ...release.manifest.defaults, ...overrides };
-  if (!release.validate(settings)) {
+  const candidate =
+    release.manifest.kind === "theme" &&
+    release.manifest.settingsSchemaVersion === 2 &&
+    overrides !== undefined
+      ? overrides
+      : settings;
+  if (!release.validate(candidate)) {
     throw new RegistryError(
       "INVALID_SETTING",
       path + (release.validate.errors?.[0]?.instancePath ?? ""),
     );
   }
   validateSemantics(release.manifest, settings, path);
+  if (
+    release.manifest.kind === "theme" &&
+    release.manifest.settingsSchemaVersion === 2
+  ) {
+    for (const mode of ["light", "dark"]) {
+      const palette = settings[mode];
+      if (!isSettings(palette)) throw new Error("Validated palette missing");
+      settings[mode] = Object.fromEntries(
+        Object.entries(palette).map(([key, value]) => [
+          key,
+          String(value).toUpperCase(),
+        ]),
+      );
+    }
+  }
   return structuredClone(settings);
 }
 
@@ -247,6 +268,7 @@ function register(entry: CatalogEntry, validator: Ajv): RegisteredRelease {
 /** Creates an append-only release index from trusted application manifests. */
 export function createRegistry(
   entries: readonly CatalogEntry[] = initialCatalog(),
+  renderers: readonly ReleaseRef[] = [rendererRef],
 ) {
   const validator = new Ajv({ ownProperties: true });
   const releases = new Map<string, RegisteredRelease>();
@@ -361,9 +383,9 @@ export function createRegistry(
       if (!sameRef(template.coreRef, coreRef))
         throw new RegistryError("INCOMPATIBLE_VERSION", "/coreRef");
       if (
-        !sameRef(input.rendererRef, rendererRef) ||
+        !renderers.some((ref) => sameRef(input.rendererRef, ref)) ||
         ![template, domain, theme].every((manifest) =>
-          semver.satisfies(rendererRef.version, manifest.rendererRange),
+          semver.satisfies(input.rendererRef.version, manifest.rendererRange),
         )
       ) {
         throw new RegistryError("INCOMPATIBLE_VERSION", "/rendererRef");
@@ -393,7 +415,7 @@ export function createRegistry(
         projectType: template.projectType,
         templateRef: copyRef(template),
         coreRef: copyRef(template.coreRef),
-        rendererRef: copyRef(rendererRef),
+        rendererRef: copyRef(input.rendererRef),
         moduleRefs: [copyRef(domain)],
         themeRef: copyRef(theme),
         settingsSchemaVersions: {

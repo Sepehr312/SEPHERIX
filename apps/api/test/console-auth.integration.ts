@@ -38,6 +38,7 @@ import {
   templateId,
   type ProjectType,
 } from "../src/registry/catalog.ts";
+import { rendererV2Ref, themeV2Catalog } from "../src/registry/catalog.ts";
 import { createRegistry } from "../src/registry/registry.ts";
 import { createTelegramOidc } from "../src/telegram-oidc.ts";
 
@@ -193,14 +194,18 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     await secondApi.close();
     await secondPool.end();
   });
-  let previewRegistry = createRegistry();
+  const stagedRegistry = createRegistry(themeV2Catalog(), [
+    rendererRef,
+    rendererV2Ref,
+  ]);
+  let previewRegistry = stagedRegistry;
   let previewRegistryFailure: Error | undefined;
   for (const api of [app, secondApi]) {
     const database = api === app ? pool : secondPool;
     api.register(async (scope) => {
       const sessions = createConsoleAuthStore(database);
       const tenancy = createTenancy(database);
-      const forge = createForgeStorage(database);
+      const forge = createForgeStorage(database, stagedRegistry);
       await registerConsole(scope, auth, oidc, sessions, tenancy, forge);
       registerPreview(
         scope,
@@ -452,8 +457,10 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       assert.equal(typeof invalid.json().correlationId, "string");
     }
 
+    const storefrontIds = new Map<ProjectType, string>();
     for (const type of projectTypes) {
       const id = type === "physical" ? first.projectId : randomUUID();
+      storefrontIds.set(type, id);
       if (id !== first.projectId) {
         await admin.query(
           "INSERT INTO sepherix.projects (id, tenant_id, name) VALUES ($1, $2, 'Draft fixture')",
@@ -511,7 +518,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
         403,
       );
       assert.equal(
-        (await issue(id, 1, owner.headers, app, [2])).json().code,
+        (await issue(id, 1, owner.headers, app, [3])).json().code,
         "MODEL_VERSION_UNSUPPORTED",
       );
       assert.equal((await issue(id, 99)).statusCode, 404);
@@ -733,7 +740,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       }
     } finally {
       previewRegistryFailure = undefined;
-      previewRegistry = createRegistry();
+      previewRegistry = stagedRegistry;
     }
 
     const storage = createPreviewStorage(pool);
@@ -774,7 +781,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
     for (const user of [other, staff]) {
       const digest = randomBytes(32).toString("hex");
       assert.deepEqual(
-        await storage.issue(actor(user), first, 1, digest, auth.idleSeconds),
+        await storage.issue(actor(user), first, 1, 1, digest, auth.idleSeconds),
         {
           sessionValid: true,
           scopeValid: false,
@@ -795,6 +802,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       await storage.issue(
         actor(owner),
         { ...first, tenantId: foreign.tenantId },
+        1,
         1,
         randomBytes(32).toString("hex"),
         auth.idleSeconds,
@@ -963,6 +971,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
           actor(owner),
           first,
           1,
+          1,
           randomBytes(32).toString("hex"),
           auth.idleSeconds,
         ),
@@ -975,6 +984,95 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
         [first.tenantId],
       );
     }
+    for (const type of ["physical", "digital", "services"] as const) {
+      const id = storefrontIds.get(type);
+      assert.ok(id);
+      const before = (await get(id)).json();
+      const v2 = {
+        ...selection(type),
+        templateRef: { id: templateId(type), version: "1.1.0" },
+        rendererRef: rendererV2Ref,
+        themeRef: { id: "store-default", version: "2.0.0" },
+        settings: {
+          ...before.configuration.settings,
+          theme: {
+            ...before.configuration.settings.theme,
+            glass: { enabled: true, intensity: 100 },
+          },
+        },
+      };
+      const upgrade = { expectedRevision: before.revision, selection: v2 };
+      assert.equal(
+        (await put(id, upgrade)).json().fieldPath,
+        "/upgradeThemeSchema",
+      );
+      assert.equal(
+        (await put(id, { ...upgrade, upgradeThemeSchema: true }, other.headers))
+          .statusCode,
+        404,
+      );
+      const saved = await put(id, { ...upgrade, upgradeThemeSchema: true });
+      assert.equal(saved.statusCode, 200, saved.body);
+      const revision = before.revision + 1;
+      assert.equal(saved.json().revision, revision);
+      assert.equal(
+        (await put(id, { ...upgrade, upgradeThemeSchema: true })).statusCode,
+        409,
+      );
+      assert.equal(
+        (await issue(id, revision)).json().code,
+        "MODEL_VERSION_UNSUPPORTED",
+      );
+      assert.equal(
+        (
+          await storage.issue(
+            actor(owner),
+            { tenantId: first.tenantId, projectId: id },
+            revision,
+            1,
+            randomBytes(32).toString("hex"),
+            auth.idleSeconds,
+          )
+        )?.scopeValid,
+        false,
+      );
+      const issued = await issue(id, revision, owner.headers, app, [1, 2]);
+      assert.equal(issued.statusCode, 201, issued.body);
+      assert.equal(issued.json().modelVersion, 2);
+      const token: string = issued.json().previewToken;
+      const stored = await storage.read(
+        actor(owner),
+        hash(token).digest("hex"),
+        auth.idleSeconds,
+      );
+      assert.equal(stored?.modelVersion, 2);
+      assert.equal(stored?.revision, revision);
+      const model = await read(token);
+      assert.equal(model.statusCode, 200, model.body);
+      assert.equal(model.json().modelVersion, 2);
+      assert.equal(model.json().revision, revision);
+      assert.equal(model.json().projectType, type);
+      assert.equal(model.json().storefront.themeSchemaVersion, 2);
+      assert.deepEqual(model.json().storefront.glass, {
+        enabled: true,
+        intensity: 100,
+      });
+      assert.equal((await read(token, other.headers)).statusCode, 404);
+      const legacy = await issue(id, before.revision, owner.headers, app, [2]);
+      assert.equal(legacy.statusCode, 201, legacy.body);
+      const fallback = await read(legacy.json().previewToken);
+      assert.equal(fallback.statusCode, 200, fallback.body);
+      assert.equal(fallback.json().storefront.themeSchemaVersion, 1);
+      assert.deepEqual(fallback.json().storefront.glass, {
+        enabled: false,
+        intensity: 0,
+      });
+    }
+    assert.deepEqual(
+      (await read(renewedToken)).json().storefront,
+      historicalModel.json().storefront,
+    );
+
     const logout = await app.inject({
       method: "POST",
       url: "/auth/logout",
@@ -988,6 +1086,7 @@ test("Console OIDC, sessions and tenant bootstrap on PostgreSQL", async (t) => {
       await storage.issue(
         actor(owner),
         first,
+        1,
         1,
         randomBytes(32).toString("hex"),
         auth.idleSeconds,
