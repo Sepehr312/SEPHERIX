@@ -11,7 +11,14 @@ import {
   Sprout,
   Sun,
   Tags,
+  UserRound,
 } from "lucide-react";
+import {
+  ClassicAccount,
+  ClassicCart,
+  ClassicDetail,
+  ClassicHighlights,
+} from "./classic-pages.tsx";
 import { resolveNavigation, type Mode, type StorefrontModel } from "./model.ts";
 import { contrast } from "../../api/src/registry/contrast.ts";
 import { ClassicHome, type ClassicHomeOptions } from "./classic-home.tsx";
@@ -29,6 +36,7 @@ const icons = new Map([
   ["shopping-bag", ShoppingBag],
   ["shopping-cart", ShoppingCart],
   ["tags", Tags],
+  ["user-round", UserRound],
 ]);
 const fallback = [
   { routeId: "catalog", label: "خانه", icon: "house" },
@@ -143,10 +151,16 @@ export function Storefront({
   const [route, setRoute] = useState("catalog");
   const [category, setCategory] = useState("");
   const [query, setQuery] = useState("");
-  const { status, items: destinations } = resolveNavigation(
-    theme,
-    extraRoutes.keys(),
-  );
+  const [product, setProduct] = useState("");
+  const [sort, setSort] = useState("featured");
+  const [quantities, setQuantities] = useState(new Map<string, number>());
+  const classic = Boolean(classicHome);
+  const knownRoutes = new Set(extraRoutes.keys());
+  if (classic) {
+    knownRoutes.add("account");
+    knownRoutes.add("products");
+  }
+  const { status, items: destinations } = resolveNavigation(theme, knownRoutes);
   const available =
     model.modelVersion === 3 &&
     theme.themeSchemaVersion === 3 &&
@@ -154,6 +168,7 @@ export function Storefront({
   const ready = status === "ready";
   const active =
     route === "catalog" ||
+    (classic && ["products", "detail"].includes(route)) ||
     (ready && destinations.some((item) => item.routeId === route)) ||
     (!ready && route === "cart")
       ? route
@@ -163,6 +178,14 @@ export function Storefront({
       (!category || item.categoryId === category) &&
       item.name.normalize("NFKC").includes(query.trim().normalize("NFKC")),
   );
+  const selected = catalog.items.find(({ id }) => id === product);
+  const listing =
+    sort === "name"
+      ? [...visible].sort((a, b) => a.name.localeCompare(b.name, "fa"))
+      : visible;
+  useEffect(() => {
+    if (classic) window.scrollTo(0, 0);
+  }, [classic, active, product, category]);
   const categoryRow = useHorizontalScroll<HTMLElement>(
     available &&
       active === "catalog" &&
@@ -188,7 +211,48 @@ export function Storefront({
   function showCategory(id: string) {
     setCategory(id);
     setQuery("");
-    setRoute("catalog");
+    setRoute(classic && id ? "products" : "catalog");
+  }
+
+  function showProducts() {
+    showCategory("");
+    setRoute("products");
+  }
+
+  function productCards(items: typeof visible) {
+    return items.map((item) => (
+      <li key={item.id}>
+        {surface(
+          "card",
+          <article>
+            {classic ? (
+              <button
+                type="button"
+                className="classic-product-link"
+                onClick={() => {
+                  setProduct(item.id);
+                  setRoute("detail");
+                }}
+              >
+                {image(item.asset, "product-image")}
+                <span className="product-copy">
+                  <strong>{item.name}</strong>
+                  {item.priceLabel && <span>{item.priceLabel}</span>}
+                </span>
+              </button>
+            ) : (
+              <>
+                {image(item.asset, "product-image")}
+                <div className="product-copy">
+                  <h3>{item.name}</h3>
+                  {item.priceLabel && <p>{item.priceLabel}</p>}
+                </div>
+              </>
+            )}
+          </article>,
+        )}
+      </li>
+    ));
   }
 
   function navButton({ routeId, label, icon }: Destination) {
@@ -197,9 +261,17 @@ export function Storefront({
       <button
         key={routeId}
         type="button"
-        aria-current={active === routeId ? "page" : undefined}
+        aria-current={
+          active === routeId || (active === "detail" && routeId === "products")
+            ? "page"
+            : undefined
+        }
         onClick={() =>
-          routeId === "catalog" ? showCategory("") : setRoute(routeId)
+          routeId === "catalog"
+            ? showCategory("")
+            : routeId === "products"
+              ? showProducts()
+              : setRoute(routeId)
         }
       >
         {Icon && <Icon aria-hidden="true" />}
@@ -223,8 +295,16 @@ export function Storefront({
       {surface(
         "categories",
         <>
-          {image(asset, "category-image")}
+          {image(
+            classic &&
+              active === "categories" &&
+              catalog.banner?.categoryId === id
+              ? catalog.banner.asset
+              : asset,
+            "category-image",
+          )}
           <span>{name}</span>
+          {classic && active === "catalog" && <small>مشاهده محصولات</small>}
         </>,
       )}
     </button>
@@ -268,7 +348,10 @@ export function Storefront({
     <section aria-labelledby="products">
       <div className="section-heading">
         <h2 id="products">محصولات</h2>
-        <button type="button" onClick={() => showCategory("")}>
+        <button
+          type="button"
+          onClick={() => (classic ? showProducts() : showCategory(""))}
+        >
           همه ‹
         </button>
       </div>
@@ -278,20 +361,7 @@ export function Storefront({
           className="products"
           data-layout={theme.components.card.layout}
         >
-          {visible.map((item) => (
-            <li key={item.id}>
-              {surface(
-                "card",
-                <article>
-                  {image(item.asset, "product-image")}
-                  <div className="product-copy">
-                    <h3>{item.name}</h3>
-                    {item.priceLabel && <p>{item.priceLabel}</p>}
-                  </div>
-                </article>,
-              )}
-            </li>
-          ))}
+          {productCards(visible)}
         </ul>
       ) : (
         <p role="status">
@@ -316,11 +386,7 @@ export function Storefront({
 
   return (
     <main
-      className={
-        classicHome && active === "catalog"
-          ? "storefront storefront-classic"
-          : "storefront"
-      }
+      className={classic ? "storefront storefront-classic" : "storefront"}
       dir="rtl"
       data-mode={mode}
       style={paletteStyle(theme[mode]) as CSSProperties}
@@ -356,7 +422,7 @@ export function Storefront({
               onChange={(event) => {
                 setQuery(event.target.value);
                 setCategory("");
-                setRoute("catalog");
+                setRoute(classic ? "products" : "catalog");
               }}
             />
           </label>
@@ -372,7 +438,12 @@ export function Storefront({
           <ClassicHome
             banner={homeBanner}
             categories={homeCategories}
-            products={homeProducts}
+            products={
+              <>
+                <ClassicHighlights />
+                {homeProducts}
+              </>
+            }
             options={classicHome}
           />
         ) : (
@@ -383,9 +454,9 @@ export function Storefront({
           </>
         ))}
       {active === "categories" && (
-        <section>
+        <section className={classic ? "classic-categories" : undefined}>
           <h2>دسته‌بندی‌ها</h2>
-          <p>بخش آزمایشی پیش‌نمایش</p>
+          {!classic && <p>بخش آزمایشی پیش‌نمایش</p>}
           {categories.length ? (
             <div
               className="category-list"
@@ -398,7 +469,91 @@ export function Storefront({
           )}
         </section>
       )}
-      {active === "cart" && (
+      {classic && active === "products" && (
+        <section className="classic-page classic-listing">
+          <h2>
+            {catalog.categories.find(({ id }) => id === category)?.name ??
+              "همهٔ محصولات"}
+          </h2>
+          <div className="classic-list-toolbar">
+            <button type="button" onClick={() => setRoute("categories")}>
+              دسته‌بندی‌ها
+            </button>
+            <span role="status">
+              {listing.length.toLocaleString("fa-IR")} کالا
+            </span>
+            <select
+              aria-label="مرتب‌سازی"
+              value={sort}
+              onChange={(event) => setSort(event.target.value)}
+            >
+              <option value="featured">منتخب</option>
+              <option value="name">نام کالا</option>
+            </select>
+          </div>
+          {listing.length ? (
+            <ul className="products" data-layout="grid">
+              {productCards(listing)}
+            </ul>
+          ) : (
+            <p role="status">محصولی پیدا نشد.</p>
+          )}
+        </section>
+      )}
+      {classic && active === "detail" && selected && (
+        <ClassicDetail
+          key={selected.id}
+          item={selected}
+          category={
+            catalog.categories.find(({ id }) => id === selected.categoryId)
+              ?.name
+          }
+          photo={image(selected.asset, "classic-detail-image")}
+          onBack={() => showCategory(selected.categoryId)}
+          onAdd={(quantity) => {
+            setQuantities((current) =>
+              new Map(current).set(
+                selected.id,
+                Math.min(99, (current.get(selected.id) ?? 0) + quantity),
+              ),
+            );
+            setRoute("cart");
+          }}
+          related={
+            catalog.items.some(({ id }) => id !== selected.id) && (
+              <section>
+                <h3>محصولات مرتبط</h3>
+                <ul className="products" data-layout="grid">
+                  {productCards(
+                    catalog.items.filter(({ id }) => id !== selected.id),
+                  )}
+                </ul>
+              </section>
+            )
+          }
+        />
+      )}
+      {classic && active === "account" && (
+        <ClassicAccount
+          photo={image(banner?.asset, "classic-account-image")}
+          panel={(content) => surface("card", content)}
+        />
+      )}
+      {classic && active === "cart" && (
+        <ClassicCart
+          items={catalog.items}
+          quantities={quantities}
+          continueShopping={showProducts}
+          remove={(id) =>
+            setQuantities((current) => {
+              const next = new Map(current);
+              next.delete(id);
+              return next;
+            })
+          }
+        />
+      )}
+      {!classic && active === "cart" && (
         <section>
           <h2>
             {destinations.find(({ routeId }) => routeId === "cart")?.label ??

@@ -199,6 +199,12 @@ function sampleModel(presetId: string, mode: Mode | "auto"): StorefrontModel {
       navigationStatus: "ready",
       navigation: [
         ...navigation,
+        ...(classic && !testRoutes.size
+          ? [
+              { routeId: "products", label: "محصولات", icon: "shopping-bag" },
+              { routeId: "account", label: "حساب", icon: "user-round" },
+            ]
+          : []),
         ...Array.from(testRoutes.keys(), (routeId) => ({
           routeId,
           label: routeId,
@@ -249,7 +255,7 @@ export function Sample() {
         </aside>
       )}
       <Storefront
-        key={mode}
+        key={`${mode}-${preset === "classic"}`}
         model={sampleModel(preset, mode)}
         assets={assets}
         classicHome={

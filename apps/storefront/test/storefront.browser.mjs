@@ -551,7 +551,7 @@ try {
       assert.equal(await home.locator("footer").count(), 0);
       assert.equal(await signature.locator("a").count(), 0);
       assert.match(await signature.innerText(), /SEPHERIX/);
-      assert.equal(await nav.locator("button").count(), 3);
+      assert.equal(await nav.locator("button").count(), 5);
       const initial = await nav.boundingBox();
       await signature.scrollIntoViewIfNeeded();
       assert.deepEqual(await nav.boundingBox(), initial);
@@ -563,6 +563,53 @@ try {
         await page.screenshot({
           path: resolve(evidence, "classic-" + mode + ".png"),
         });
+
+      async function capture(name) {
+        assert(
+          await home.evaluate((node) => node.scrollWidth <= node.clientWidth),
+        );
+        if (evidence)
+          await page.screenshot({
+            path: resolve(evidence, `classic-${name}-${mode}.png`),
+          });
+      }
+
+      const navbar = nav.getByRole("navigation");
+      await navbar
+        .getByRole("button", { name: "دسته‌بندی", exact: true })
+        .click();
+      await home.locator(".classic-categories").waitFor();
+      await capture("categories");
+      await navbar
+        .getByRole("button", { name: "محصولات", exact: true })
+        .click();
+      await home.locator(".classic-listing").waitFor();
+      assert.equal(await home.locator(".classic-product-link").count(), 4);
+      await capture("listing");
+      await navbar
+        .getByRole("button", { name: "سبد خرید", exact: true })
+        .click();
+      await home.locator(".classic-cart-empty").waitFor();
+      await capture("cart");
+      await navbar.getByRole("button", { name: "حساب", exact: true }).click();
+      await home.locator(".classic-account").waitFor();
+      await capture("account");
+      await home.getByRole("button", { name: "رمز عبور", exact: true }).click();
+      assert(await home.getByLabel("رمز عبور", { exact: true }).isDisabled());
+      await navbar
+        .getByRole("button", { name: "محصولات", exact: true })
+        .click();
+      await home
+        .getByRole("combobox", { name: "مرتب‌سازی" })
+        .selectOption("name");
+      await home.locator(".classic-product-link").first().click();
+      await home.locator(".classic-detail").waitFor();
+      await capture("detail");
+      await home.getByRole("button", { name: "افزایش تعداد" }).click();
+      await home.getByRole("button", { name: "افزودن به سبد خرید" }).click();
+      assert.match(await home.locator(".classic-cart li").innerText(), /۲ عدد/);
+      await home.getByRole("button", { name: /^حذف / }).click();
+      await home.locator(".classic-cart-empty").waitFor();
     });
   }
   await scenario(
