@@ -1,0 +1,435 @@
+﻿.negin {
+  --negin-paper: #f8f8f8;
+  --negin-card: #fff;
+  --negin-ink: #142c54;
+  --negin-muted: #536987;
+  --negin-line: #d7dfe3;
+  --negin-offer: #c92248;
+  --negin-tint: color-mix(in srgb, var(--negin-accent) 55%, var(--negin-paper));
+  --negin-action: color-mix(in srgb, var(--negin-accent) 45%, #292322);
+  color-scheme: light;
+  color: var(--negin-ink);
+  background: var(--negin-paper);
+  max-inline-size: 32.5rem;
+  min-block-size: 100dvh;
+  margin-inline: auto;
+  padding-block-end: calc(76px + env(safe-area-inset-bottom));
+}
+.negin[data-mode="night"] {
+  color-scheme: dark;
+  --negin-paper: #171a21;
+  --negin-card: #242833;
+  --negin-ink: #f2ebea;
+  --negin-muted: #bbc2d3;
+  --negin-line: #3f4656;
+  --negin-offer: #92203d;
+}
+@media (prefers-color-scheme: dark) {
+  .negin[data-mode="auto"] {
+    color-scheme: dark;
+    --negin-paper: #171a21;
+    --negin-card: #242833;
+    --negin-ink: #f2ebea;
+    --negin-muted: #bbc2d3;
+    --negin-line: #3f4656;
+    --negin-offer: #92203d;
+  }
+}
+.negin button {
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.negin-header {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 64px;
+  padding: max(6px, env(safe-area-inset-top)) 16px 6px;
+  border-block-end: 1px solid var(--negin-line);
+}
+.negin-header button,
+.negin-dialog-heading button {
+  display: grid;
+  place-items: center;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+}
+.negin-header h1 {
+  text-align: center;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.negin-header h1 span {
+  font-size: 1.5rem;
+  vertical-align: middle;
+  color: var(--negin-ink);
+  background: var(--negin-tint);
+  border-radius: 50%;
+  padding-inline: 0.25em;
+}
+.negin-content {
+  padding: 24px max(16px, env(safe-area-inset-right)) 12px
+    max(16px, env(safe-area-inset-left));
+}
+.negin-stories,
+.negin-offer-rail,
+.negin-slides {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.negin-stories {
+  padding: 16px 8px;
+  gap: 12px;
+  border-radius: 12px;
+  color: #142c54;
+  background: color-mix(in srgb, var(--negin-accent) 32%, #f4e9e2);
+}
+.negin-stories button {
+  flex: 0 0 80px;
+  padding: 0;
+  scroll-snap-align: start;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.negin-story-ring {
+  display: block;
+  position: relative;
+  block-size: 76px;
+  inline-size: 76px;
+  margin: 0 auto 6px;
+  border-radius: 50%;
+  background: linear-gradient(150deg, var(--negin-accent), #ce5368, #e5ccbf);
+}
+.negin-photo {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background: #e5d3c9 url("./negin-assets/earrings.jpg") center / cover
+    no-repeat;
+}
+.negin-photo-1 {
+  background-image: url("./negin-assets/rings.jpg");
+}
+.negin-photo-2 {
+  background-image: url("./negin-assets/necklaces.jpg");
+}
+.negin-photo-3 {
+  background-image: url("./negin-assets/bangles.jpg");
+}
+.negin-photo-4 {
+  background-image: url("./negin-assets/brooch.jpg");
+}
+.negin-photo-5 {
+  background-image: url("./negin-assets/watch.jpg");
+}
+.negin-story-ring .negin-photo {
+  inset: 3px;
+  border: 2px solid #e7d6ce;
+  border-radius: 50%;
+}
+.negin-slider {
+  position: relative;
+  margin-block: 40px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.negin-slides {
+  scroll-behavior: smooth;
+}
+.negin-slide {
+  flex: 0 0 100%;
+  aspect-ratio: 2;
+  display: grid;
+  align-items: center;
+  position: relative;
+  scroll-snap-align: start;
+  background: #f0e4d9;
+  color: #46372e;
+}
+.negin-slide .negin-photo {
+  inset-inline-end: 40%;
+}
+.negin-slide > div {
+  z-index: 1;
+  margin-inline-start: auto;
+  inline-size: 52%;
+  padding: 12px;
+  background: linear-gradient(to right, #f0e4d9 78%, transparent);
+  text-align: center;
+}
+.negin-slide h2 {
+  font-size: clamp(1rem, 4.4vw, 1.4rem);
+}
+.negin-slide p {
+  font-size: 0.75rem;
+}
+.negin-slide div button,
+.negin-section-heading button,
+.negin-products > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 44px;
+  font-size: 0.75rem;
+}
+.negin-slider > .negin-slide-next {
+  z-index: 2;
+  position: absolute;
+  inset-inline-end: 4px;
+  inset-block-start: 4px;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  color: #46372e;
+}
+.negin-dots {
+  z-index: 2;
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.negin-dots button {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+}
+.negin-dots button::after {
+  content: "";
+  inline-size: 8px;
+  block-size: 8px;
+  border: 1px solid #725949;
+  border-radius: 50%;
+  background: #f4e3d9;
+}
+.negin-dots button[aria-pressed="true"]::after {
+  background: #725949;
+}
+.negin-mosaic {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.negin-mosaic button {
+  aspect-ratio: 2 / 3;
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.negin-mosaic button:is(:first-child, :nth-child(4)) {
+  grid-column: span 2;
+}
+.negin-tile-label {
+  position: absolute;
+  inset-inline-start: 10px;
+  inset-block-end: 14px;
+  padding: 6px 12px;
+  color: var(--negin-ink);
+  border: 1px solid var(--negin-line);
+  background: color-mix(in srgb, var(--negin-card) 92%, transparent);
+}
+.negin-offers {
+  margin-block: 40px;
+  padding: 14px 16px 16px;
+  border-radius: 12px;
+  background: var(--negin-offer);
+}
+.negin-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: white;
+  padding-block-end: 8px;
+}
+.negin-section-heading h2,
+.negin-products h2 {
+  font-size: 1.125rem;
+}
+.negin-offer-rail {
+  gap: 8px;
+}
+.negin-product {
+  min-inline-size: 0;
+}
+.negin-offer-rail .negin-product {
+  flex: 0 0 62%;
+  scroll-snap-align: start;
+  background: var(--negin-card);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.negin-product-photo {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--negin-line);
+}
+.negin-offers .negin-product-photo {
+  border: 0;
+  border-radius: 0;
+}
+.negin-discount {
+  position: absolute;
+  inset-block-start: 16px;
+  inset-inline-start: 0;
+  padding: 5px 10px;
+  border-radius: 14px 0 0 14px;
+  background: color-mix(in srgb, var(--negin-accent) 35%, #ecd6ca);
+  color: #292322;
+  font-size: 0.75rem;
+}
+.negin-product-photo button {
+  position: absolute;
+  inset-inline-start: 8px;
+  inset-block-end: 8px;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  background: var(--negin-action);
+  color: white;
+  border-radius: 50%;
+}
+.negin-product-details {
+  padding: 12px;
+  font-size: 0.75rem;
+}
+.negin-product-details h3 {
+  font-size: 0.8125rem;
+  min-block-size: 2.8em;
+}
+.negin-product-details del {
+  display: block;
+  color: var(--negin-muted);
+}
+.negin-product-details > :not(h3) {
+  text-align: end;
+}
+.negin-products {
+  text-align: center;
+}
+.negin-products > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-block-start: 22px;
+  text-align: start;
+}
+.negin-signature {
+  text-align: center;
+  color: var(--negin-muted);
+  font-size: 0.75rem;
+  padding-block: 28px 16px;
+}
+.negin-nav {
+  position: fixed;
+  z-index: 2;
+  inset-block-end: 0;
+  inset-inline: 0;
+  margin-inline: auto;
+  display: flex;
+  inline-size: min(100%, 32.5rem);
+  background: var(--negin-paper);
+  border-block-start: 1px solid var(--negin-line);
+  padding: 4px env(safe-area-inset-right) max(4px, env(safe-area-inset-bottom))
+    env(safe-area-inset-left);
+}
+.negin-nav button {
+  flex: 1 1 0;
+  display: grid;
+  place-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+  min-block-size: 54px;
+  padding: 2px;
+  font-size: 0.6875rem;
+}
+.negin-nav button > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-inline-size: 36px;
+}
+.negin-nav button[aria-current] > span {
+  border-radius: 10px;
+  background: var(--negin-tint);
+}
+.negin-nav b {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: -6px;
+  background: var(--negin-offer);
+  color: white;
+  border-radius: 20px;
+  padding-inline: 4px;
+}
+.negin-dialog {
+  inline-size: min(100%, 32.5rem);
+  max-inline-size: 100%;
+  max-block-size: 85dvh;
+  margin: auto auto 0;
+  padding: 16px 20px max(24px, env(safe-area-inset-bottom));
+  border: 1px solid var(--negin-line);
+  border-radius: 18px 18px 0 0;
+  background: var(--negin-card);
+  color: var(--negin-ink);
+}
+.negin-dialog::backdrop {
+  background: #0b122565;
+}
+.negin-dialog-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.negin-dialog h2 {
+  font-size: 1.125rem;
+}
+.negin-settings {
+  display: grid;
+  gap: 12px;
+}
+.negin-settings > label {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+}
+.negin-settings fieldset {
+  border: 1px solid var(--negin-line);
+}
+.negin-settings fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 44px;
+}
+.negin-dialog input:not([type="checkbox"]),
+.negin-dialog select {
+  background: var(--negin-paper);
+  color: inherit;
+  border: 1px solid var(--negin-line);
+  border-radius: 6px;
+  min-block-size: 44px;
+  max-inline-size: 65%;
+  padding-inline: 8px;
+}
+.negin-dialog li button {
+  min-block-size: 44px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .negin-slides {
+    scroll-behavior: auto;
+  }
+}
