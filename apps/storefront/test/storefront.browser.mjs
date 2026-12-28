@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, innerWidth, Image */
+﻿/* global document, getComputedStyle, innerWidth, Image */
 import assert from "node:assert/strict";
 import console from "node:console";
 import { mkdir } from "node:fs/promises";
@@ -541,6 +541,129 @@ try {
   console.log(
     "Passed 10 preset/mode combinations, 4 viewports, RTL scrolling and inputs, 3–5 destinations, and 101 glass intensities per mode.",
   );
+  for (const width of [360, 390, 430]) {
+    for (const colorScheme of ["light", "dark"]) {
+      const context = await browser.newContext({
+        viewport: { width, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        colorScheme,
+        reducedMotion: "reduce",
+      });
+      try {
+        const page = await context.newPage();
+        const errors = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        page.on("requestfailed", (request) =>
+          errors.push(request.failure()?.errorText),
+        );
+        page.on("response", (response) => {
+          if (response.status() >= 400) errors.push(String(response.status()));
+        });
+        await page.goto(new URL("negin", base).href);
+        const storefront = page.locator(".negin");
+        const nav = storefront.locator(".negin-nav");
+        await nav.waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        assert.equal(await storefront.getAttribute("dir"), "rtl");
+        assert.equal(
+          await storefront.evaluate(
+            (element) => getComputedStyle(element).colorScheme,
+          ),
+          colorScheme,
+        );
+        assert.equal(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+          width,
+        );
+        assert.equal(await nav.locator("button").count(), 4);
+        assert.equal(
+          Math.round(
+            (await nav.boundingBox()).y + (await nav.boundingBox()).height,
+          ),
+          844,
+        );
+        assert.equal(await storefront.locator("footer").count(), 0);
+        assert.match(
+          await storefront.locator(".negin-signature").innerText(),
+          /SEPHERIX/,
+        );
+        if (evidence)
+          await page.screenshot({
+            path: resolve(evidence, `negin-${width}-${colorScheme}.png`),
+            fullPage: true,
+          });
+
+        await storefront.getByRole("button", { name: "اسلاید بعدی" }).tap();
+        assert.equal(
+          await storefront
+            .getByRole("button", { name: "اسلاید ۲" })
+            .getAttribute("aria-pressed"),
+          "true",
+        );
+        await storefront
+          .getByRole("button", { name: "تنظیمات پیش‌نمایش" })
+          .tap();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByLabel("نام فروشگاه").fill("نگین آزمایشی");
+        await dialog.getByLabel("رنگ فروشگاه").fill("#728969");
+        await dialog
+          .getByLabel("حالت نمایش")
+          .selectOption(colorScheme === "light" ? "night" : "day");
+        await dialog.getByLabel("پیشنهادها").check();
+        assert.equal(await nav.locator("button").count(), 5);
+        await dialog.getByLabel("پیشنهادها").uncheck();
+        await dialog.getByLabel("جست‌وجو", { exact: true }).uncheck();
+        assert.equal(await nav.locator("button").count(), 3);
+        assert.equal(
+          await dialog.getByLabel("دسته‌بندی‌ها").isDisabled(),
+          true,
+        );
+        await dialog.getByRole("button", { name: "بستن" }).tap();
+        assert.match(
+          await storefront.getByRole("heading", { level: 1 }).innerText(),
+          /نگین آزمایشی/,
+        );
+        assert.equal(
+          await storefront.evaluate((element) =>
+            getComputedStyle(element).getPropertyValue("--negin-accent"),
+          ),
+          "#728969",
+        );
+        assert.equal(
+          await storefront.evaluate(
+            (element) => getComputedStyle(element).colorScheme,
+          ),
+          colorScheme === "light" ? "dark" : "light",
+        );
+        await storefront
+          .getByRole("button", { name: "جست‌وجو", exact: true })
+          .tap();
+        await dialog.getByRole("searchbox").fill("ناشناخته");
+        assert.match(await dialog.innerText(), /محصولی پیدا نشد/);
+        await dialog.getByRole("searchbox").fill("انگشتر");
+        await dialog
+          .getByRole("button", { name: "انگشتر طلایی مینیمال" })
+          .tap();
+        assert.equal(
+          await storefront.locator("#negin-products article").count(),
+          1,
+        );
+        await storefront
+          .locator("#negin-products")
+          .getByRole("button", { name: /افزودن/ })
+          .tap();
+        await nav.getByRole("button", { name: /سبد خرید/ }).tap();
+        assert.match(await dialog.innerText(), /انگشتر طلایی مینیمال/);
+        await dialog.getByRole("button", { name: "حذف یک عدد" }).tap();
+        assert.match(await dialog.innerText(), /سبد خرید خالی است/);
+        assert.deepEqual(errors, []);
+      } finally {
+        await context.close();
+      }
+    }
+  }
+
   if (process.env.STOREFRONT_CROSS_BROWSER === "1") {
     await browser.close();
     for (const engine of [firefox, webkit]) {
