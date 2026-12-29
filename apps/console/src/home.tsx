@@ -1,17 +1,13 @@
-import {
-  ArrowRight,
-  Box,
-  ChevronLeft,
-  Download,
-  Folder,
-  Headphones,
-  SquarePen,
-} from "lucide-react";
-import store from "./assets/telegram-store.png";
+import { Box, Download, Headphones, Plus } from "lucide-react";
 import { GlassCard } from "./ui/components";
 
 type HomeProps = {
-  projects: ReadonlyArray<{ name: string; status?: "draft" }>;
+  firstName?: string;
+  projects: ReadonlyArray<{
+    projectId?: string;
+    name: string;
+    status?: "draft";
+  }>;
   canCreateFirstProject: boolean;
 };
 
@@ -21,68 +17,85 @@ const categories = [
   { label: "خدمات", Icon: Headphones },
 ];
 
-export function ConsoleHome({ projects, canCreateFirstProject }: HomeProps) {
+export function ConsoleHome({
+  firstName,
+  projects,
+  canCreateFirstProject,
+}: HomeProps) {
   const first = projects[0];
-  const draftCount = projects.filter(({ status }) => status === "draft").length;
   return (
     <>
+      <div className="tg-greeting">
+        سلام
+        {firstName && (
+          <>
+            {" "}
+            <bdi>{firstName}</bdi>
+          </>
+        )}
+      </div>
       <GlassCard className="home-hero home-glass" data-project={!!first}>
         <div className="home-hero-body">
-          <img className="home-store-art" src={store} alt="" />
+          <div className="tg-art" aria-hidden="true" />
           <div>
-            {first?.status === "draft" && (
-              <span className="home-badge">پیش‌نویس</span>
+            <h1>ربات یا مینی‌اپ تلگرام بساز</h1>
+            {canCreateFirstProject || first ? (
+              <a
+                className="ds-button ds-primary home-cta"
+                href={
+                  canCreateFirstProject
+                    ? "/console/create"
+                    : "/console/projects"
+                }
+                data-continue={
+                  !canCreateFirstProject && first ? "true" : undefined
+                }
+              >
+                <Plus aria-hidden="true" />
+                {canCreateFirstProject ? "ساخت پروژه" : "ادامه ساخت"}
+              </a>
+            ) : (
+              <p>ساخت پروژه در این حساب در دسترس نیست.</p>
             )}
-            <h1>
-              {first ? <bdi>{first.name}</bdi> : <>اولین فروشگاهت را بساز</>}
-            </h1>
-            {first && <p>پروژهٔ فروشگاه تلگرامی شما</p>}
           </div>
         </div>
-        {first || canCreateFirstProject ? (
-          <a
-            className="ds-button ds-primary home-cta"
-            href={first ? "/console/projects" : "/console/create"}
-            data-continue={first ? "true" : undefined}
-          >
-            <ArrowRight aria-hidden="true" />
-            {first ? "ادامه ساخت" : "ساخت پروژه"}
-          </a>
-        ) : (
-          <p>ساخت پروژه در این حساب در دسترس نیست.</p>
-        )}
       </GlassCard>
+      {first && (
+        <section className="tg-recent">
+          <h2>پروژه‌های اخیر</h2>
+          {projects.slice(0, 2).map((project) => (
+            <a
+              className="home-glass"
+              data-booking={/نوبت|رزرو/.test(project.name) || undefined}
+              key={project.projectId ?? project.name}
+              href={
+                project.projectId
+                  ? `/console/projects?project=${encodeURIComponent(project.projectId)}`
+                  : "/console/projects"
+              }
+            >
+              <bdi>{project.name}</bdi>
+              <small>{project.status === "draft" ? "پیش‌نویس" : ""}</small>
+            </a>
+          ))}
+        </section>
+      )}
 
-      <div className="home-shortcuts">
-        <a className="home-shortcut home-glass" href="/console/projects">
-          <Folder aria-hidden="true" />
-          <span>
-            پروژه‌ها
-            <small>{projects.length.toLocaleString("fa")}</small>
-          </span>
-          <ChevronLeft aria-hidden="true" />
-        </a>
-        <a
-          className="home-shortcut home-glass"
-          href="/console/projects?status=draft"
-        >
-          <SquarePen aria-hidden="true" />
-          <span>
-            پیش‌نویس‌ها
-            <small>{draftCount.toLocaleString("fa")}</small>
-          </span>
-          <ChevronLeft aria-hidden="true" />
-        </a>
-      </div>
-
-      <a className="home-template home-glass" href="/console/templates">
-        <img className="home-store-art" src={store} alt="" />
+      <section className="tg-gallery">
+        <h2>قالب‌های پیشنهادی</h2>
         <div>
-          <h2>قالب‌های فروشگاه تلگرام</h2>
-          <p>برای هر پروژه یک نوع فروشگاه انتخاب کنید.</p>
-          <StoreCategories />
+          {[
+            { image: "shoes", label: "فروشگاه آنلاین" },
+            { image: "cafe", label: "منوی کافه" },
+            { image: "salon", label: "رزرو نوبت" },
+          ].map(({ image, label }) => (
+            <a key={label} className="home-glass" href="/console/templates">
+              <div className={image} aria-hidden="true" />
+              {label}
+            </a>
+          ))}
         </div>
-      </a>
+      </section>
     </>
   );
 }

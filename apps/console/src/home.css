@@ -311,3 +311,626 @@
     display: none;
   }
 }
+
+.console-home:has(.tg-gallery) {
+  --tg-header: url("./assets/tg/phone-light-header.png");
+  --tg-nav: url("./assets/tg/phone-light-nav.png");
+  --tg-wash: url("./assets/tg/phone-light-wash.png");
+  --tg-project: url("./assets/tg/phone-light-project.png");
+  --tg-booking: url("./assets/tg/phone-light-booking.png");
+  --tg-shoes: url("./assets/tg/phone-light-shoes.png");
+  --tg-cafe: url("./assets/tg/phone-light-cafe.png");
+  --tg-salon: url("./assets/tg/wide-light-salon.png");
+  --tg-art: url("./assets/mini-day.webp");
+  --tg-base: #c1eaff;
+  --tg-ink: #041842;
+  --tg-blue: #0059d4;
+  --tg-active: #72baff75;
+}
+.console-home:has(.tg-gallery)[data-theme="dark"] {
+  --tg-header: url("./assets/tg/phone-dark-header.png");
+  --tg-nav: url("./assets/tg/phone-dark-nav.png");
+  --tg-wash: url("./assets/tg/phone-dark-wash.png");
+  --tg-project: url("./assets/tg/phone-dark-project.png");
+  --tg-booking: url("./assets/tg/phone-dark-booking.png");
+  --tg-shoes: url("./assets/tg/phone-dark-shoes.png");
+  --tg-cafe: url("./assets/tg/phone-dark-cafe.png");
+  --tg-salon: url("./assets/tg/wide-dark-salon.png");
+  --tg-art: url("./assets/mini-night.webp");
+  --tg-base: #061c42;
+  --tg-ink: #fff;
+  --tg-blue: #6be6ff;
+  --tg-active: #459eff6b;
+}
+@media (prefers-color-scheme: dark) {
+  .console-home:has(.tg-gallery)[data-theme="auto"] {
+    --tg-header: url("./assets/tg/phone-dark-header.png");
+    --tg-nav: url("./assets/tg/phone-dark-nav.png");
+    --tg-wash: url("./assets/tg/phone-dark-wash.png");
+    --tg-project: url("./assets/tg/phone-dark-project.png");
+    --tg-booking: url("./assets/tg/phone-dark-booking.png");
+    --tg-shoes: url("./assets/tg/phone-dark-shoes.png");
+    --tg-cafe: url("./assets/tg/phone-dark-cafe.png");
+    --tg-salon: url("./assets/tg/wide-dark-salon.png");
+    --tg-art: url("./assets/mini-night.webp");
+    --tg-base: #061c42;
+    --tg-ink: #fff;
+    --tg-blue: #6be6ff;
+    --tg-active: #459eff6b;
+  }
+}
+@media (min-width: 58rem) {
+  .console-home:has(.tg-gallery) {
+    --tg-header: url("./assets/tg/wide-light-header.png");
+    --tg-nav: url("./assets/tg/wide-light-nav.png");
+    --tg-wash: url("./assets/tg/wide-light-wash.png");
+    --tg-project: url("./assets/tg/wide-light-project.png");
+    --tg-booking: url("./assets/tg/wide-light-booking.png");
+    --tg-shoes: url("./assets/tg/wide-light-shoes.png");
+    --tg-cafe: url("./assets/tg/wide-light-cafe.png");
+    --tg-salon: url("./assets/tg/wide-light-salon.png");
+    --tg-art: url("./assets/hero-day.webp");
+    --tg-base: #c1eaff;
+    --tg-ink: #041842;
+    --tg-blue: #0059d4;
+    --tg-active: #72baff75;
+  }
+  .console-home:has(.tg-gallery)[data-theme="dark"] {
+    --tg-header: url("./assets/tg/wide-dark-header.png");
+    --tg-nav: url("./assets/tg/wide-dark-nav.png");
+    --tg-wash: url("./assets/tg/wide-dark-wash.png");
+    --tg-project: url("./assets/tg/wide-dark-project.png");
+    --tg-booking: url("./assets/tg/wide-dark-booking.png");
+    --tg-shoes: url("./assets/tg/wide-dark-shoes.png");
+    --tg-cafe: url("./assets/tg/wide-dark-cafe.png");
+    --tg-salon: url("./assets/tg/wide-dark-salon.png");
+    --tg-art: url("./assets/hero-night.webp");
+    --tg-base: #061c42;
+    --tg-ink: #fff;
+    --tg-blue: #6be6ff;
+    --tg-active: #459eff6b;
+  }
+  @media (prefers-color-scheme: dark) {
+    .console-home:has(.tg-gallery)[data-theme="auto"] {
+      --tg-header: url("./assets/tg/wide-dark-header.png");
+      --tg-nav: url("./assets/tg/wide-dark-nav.png");
+      --tg-wash: url("./assets/tg/wide-dark-wash.png");
+      --tg-project: url("./assets/tg/wide-dark-project.png");
+      --tg-booking: url("./assets/tg/wide-dark-booking.png");
+      --tg-shoes: url("./assets/tg/wide-dark-shoes.png");
+      --tg-cafe: url("./assets/tg/wide-dark-cafe.png");
+      --tg-salon: url("./assets/tg/wide-dark-salon.png");
+      --tg-art: url("./assets/hero-night.webp");
+      --tg-base: #061c42;
+      --tg-ink: #fff;
+      --tg-blue: #6be6ff;
+      --tg-active: #459eff6b;
+    }
+  }
+}
+.console-home:has(.tg-gallery) {
+  --tg-width: min(100vw, 540px);
+  --tg-head: calc(var(--tg-width) * 0.21124);
+  --tg-hero: calc(var(--tg-width) * 0.42472);
+  --tg-body: calc(var(--tg-width) * 1.08764);
+  display: block;
+  padding: 0;
+  min-height: 100dvh;
+  color: var(--tg-ink);
+  background:
+    var(--tg-header) center top/var(--tg-width) var(--tg-head) no-repeat,
+    var(--tg-wash) center calc(var(--tg-head) + var(--tg-hero)) /
+      var(--tg-width) var(--tg-body) no-repeat,
+    var(--tg-base);
+}
+.console-home:has(.tg-gallery) .console-landing-header {
+  width: var(--tg-width);
+  height: var(--tg-head);
+  min-height: 0;
+  max-width: none;
+  border: 0;
+  padding: 0 20px;
+}
+.console-home:has(.tg-gallery) .home-brand img {
+  width: min(56vw, 248px);
+}
+.console-home:has(.tg-gallery) .console-content {
+  width: var(--tg-width);
+  max-width: none;
+  padding: 0 0 114px;
+  display: block;
+}
+.tg-greeting {
+  display: none;
+}
+.console-home .tg-greeting + .home-hero {
+  margin-inline: 4% 3.15%;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 4vw;
+  height: var(--tg-hero);
+  background: var(--tg-art) center/100% 100% no-repeat;
+  box-shadow: none;
+  border: none;
+  display: block;
+  backdrop-filter: none;
+  color: white;
+}
+.tg-greeting + .home-hero .home-hero-body {
+  position: relative;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding-right: 3.5%;
+}
+.tg-art + div {
+  width: 48%;
+  text-align: right;
+}
+.console-home .tg-greeting + .home-hero h1 {
+  font-size: clamp(16px, 5.65vw, 30px);
+  line-height: 1.5;
+  font-weight: 900;
+  color: white;
+}
+.console-home .tg-greeting + .home-hero .home-cta {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0;
+  width: 96%;
+  height: clamp(40px, 10vw, 52px);
+  min-height: 0;
+  margin-top: min(3vw, 20px);
+  border-radius: 12px;
+  color: #0049cb;
+  background: white;
+  font-size: clamp(15px, 4.15vw, 21px);
+  font-weight: 900;
+}
+.tg-greeting + .home-hero .home-cta svg {
+  position: static;
+  width: 1.25em;
+  height: 1.25em;
+}
+.console-content .tg-recent h2,
+.console-content .tg-gallery h2 {
+  margin: 0;
+  padding-right: 5.3%;
+  line-height: calc(var(--tg-width) * 0.11236);
+  font-size: clamp(19px, 5.35vw, 29px);
+  font-weight: 900;
+}
+.console-home .tg-recent a {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  width: 92.135%;
+  margin-right: 4.72%;
+  min-height: calc(var(--tg-width) * 0.15955);
+  padding: 5px 16% 5px 12%;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  background: var(--tg-project) center/100% 100% no-repeat;
+  color: inherit;
+}
+.console-home .tg-recent a[data-booking] {
+  background-image: var(--tg-booking);
+}
+
+.tg-recent bdi,
+.tg-recent small {
+  max-width: 100%;
+  text-align: right;
+  font-weight: 850;
+  font-size: clamp(16px, 4.6vw, 24px);
+  line-height: 1.32;
+}
+.tg-recent small {
+  font-weight: 650;
+  font-size: clamp(13px, 3.6vw, 18px);
+  opacity: 0.8;
+}
+.console-content .tg-gallery h2 {
+  line-height: calc(var(--tg-width) * 0.13483);
+}
+.tg-gallery > div {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 47.65%;
+  gap: 3.1%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  margin: 0 4.5% 0 4.04%;
+}
+.console-home .tg-gallery a {
+  height: calc(var(--tg-width) * 0.45168);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  background: var(--tg-shoes) center/100% 100% no-repeat;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  font-weight: 850;
+  font-size: clamp(16px, 4.5vw, 25px);
+  padding-bottom: calc(var(--tg-width) * 0.026);
+  scroll-snap-align: start;
+  color: inherit;
+}
+.console-home .tg-gallery a:has(.cafe) {
+  background-image: var(--tg-cafe);
+}
+.console-home .tg-gallery a:has(.salon) {
+  background-image: var(--tg-salon);
+}
+.console-home:has(.tg-gallery) .ds-bottom-nav {
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: min(94.6vw, 510px);
+  height: min(22vw, 112px);
+  min-height: 74px;
+  max-width: none;
+  background: var(--tg-nav) center/100% 100% no-repeat;
+  backdrop-filter: none;
+  border: none;
+  box-shadow: none;
+  align-items: center;
+}
+.console-home:has(.tg-gallery) .ds-bottom-nav a {
+  font-size: clamp(12px, 3.6vw, 18px);
+  gap: 3px;
+  min-height: 0;
+  height: 90%;
+  color: inherit;
+}
+.console-home:has(.tg-gallery) .ds-bottom-nav svg {
+  width: clamp(22px, 6.5vw, 32px);
+  height: clamp(22px, 6.5vw, 32px);
+}
+.console-home:has(.tg-gallery) .ds-bottom-nav a[aria-current] {
+  background: var(--tg-active);
+  color: var(--tg-blue);
+  box-shadow:
+    inset 0 1px 2px var(--home-shine),
+    0 4px 12px #0068c32b;
+}
+@media (min-width: 58rem) {
+  .console-home:has(.tg-gallery) {
+    --tg-width: 80.512vw;
+    --tg-head: 7.525vw;
+    --tg-hero: 20.392vw;
+    --tg-body: 38.826vw;
+    background-position:
+      left top,
+      left calc(var(--tg-head) + var(--tg-hero)),
+      center;
+  }
+  .console-home:has(.tg-gallery) .console-content {
+    margin: 0 auto 0 0;
+    padding: 0;
+  }
+  .console-home:has(.tg-gallery) .console-landing-header {
+    display: contents;
+  }
+  .console-home:has(.tg-gallery) .home-theme {
+    position: absolute;
+    left: 3.4vw;
+    top: 1.95vw;
+    width: 4.5vw;
+    height: 4.5vw;
+    border-radius: 1.45vw;
+  }
+  .console-home:has(.tg-gallery) .home-theme svg {
+    width: 2.65vw;
+    height: 2.65vw;
+  }
+  .console-home:has(.tg-gallery) .home-account {
+    display: none;
+  }
+  .console-home:has(.tg-gallery) .home-brand {
+    position: fixed;
+    top: min(5.6vw, 8vh);
+    right: 2.95vw;
+    z-index: 5;
+  }
+  .console-home:has(.tg-gallery) .home-brand img {
+    width: 15vw;
+  }
+  .console-home:has(.tg-gallery) .ds-bottom-nav {
+    position: fixed;
+    inset: 0 0 0 auto;
+    height: 100dvh;
+    width: 19.488vw;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: min(13.55vw, 20.3vh) 1.55vw 10px;
+    gap: 0.84vw;
+    border-radius: 0;
+    overflow-y: auto;
+  }
+  .console-home:has(.tg-gallery) .ds-bottom-nav a {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    gap: 1.3vw;
+    padding: 0 1.1vw;
+    font-size: 1.8vw;
+    flex: none;
+    height: 4.3vw;
+    border-radius: 1.13vw;
+  }
+  .console-home:has(.tg-gallery) .ds-bottom-nav svg {
+    width: 2.25vw;
+    height: 2.25vw;
+  }
+  .tg-greeting {
+    display: block;
+    height: var(--tg-head);
+    line-height: var(--tg-head);
+    padding-right: 2.2vw;
+    font-size: 3vw;
+    font-weight: 900;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding-left: 10vw;
+  }
+  .console-home .tg-greeting + .home-hero {
+    margin: 0 0.9vw 0 2.26vw;
+    border-radius: 2vw;
+  }
+  .tg-greeting + .home-hero .home-hero-body {
+    padding-right: 1.65vw;
+  }
+  .tg-art + div {
+    width: 52%;
+    transform: translateY(1.1vw);
+  }
+  .console-home .tg-greeting + .home-hero h1 {
+    font-size: 3.38vw;
+    letter-spacing: -0.021em;
+  }
+  .console-home .tg-greeting + .home-hero .home-cta {
+    width: 20.32vw;
+    height: 4.74vw;
+    font-size: 2.08vw;
+    margin-top: 2.25vw;
+    border-radius: 1.2vw;
+  }
+  .console-content .tg-recent h2,
+  .console-content .tg-gallery h2 {
+    line-height: 4.063vw;
+    font-size: 2.31vw;
+    padding-right: 1.13vw;
+  }
+  .console-home .tg-recent a {
+    width: 77.502vw;
+    min-height: 5.944vw;
+    margin-right: 0.75vw;
+    padding: 0 7vw 0 6vw;
+  }
+  .tg-recent bdi {
+    font-size: 1.86vw;
+  }
+  .tg-recent small {
+    font-size: 1.35vw;
+  }
+  .console-content .tg-gallery h2 {
+    line-height: 3.838vw;
+  }
+  .tg-gallery > div {
+    margin: 0 0.45vw 0 2.107vw;
+    gap: 0;
+    grid-template-columns: 341fr 340fr 355fr;
+  }
+  .console-home .tg-gallery a {
+    height: 17.306vw;
+    font-size: 1.82vw;
+    padding-bottom: 1.4vw;
+  }
+}
+@media (max-width: 57.999rem) {
+  .console-home:has(.tg-gallery) .home-brand img {
+    width: min(55.7vw, 248px);
+  }
+  .console-home .tg-greeting + .home-hero {
+    margin-left: calc(var(--tg-width) * 0.03146);
+    margin-right: calc(var(--tg-width) * 0.0427);
+    height: calc(var(--tg-width) * 0.41573);
+    position: relative;
+    top: calc(var(--tg-width) * 0.0045);
+    margin-bottom: calc(var(--tg-width) * 0.009);
+  }
+  .console-home .tg-greeting + .home-hero .home-hero-body {
+    padding-right: 2.8%;
+  }
+  .tg-art + div {
+    width: 48%;
+    transform: translateY(1vw);
+  }
+  .console-home .tg-greeting + .home-hero h1 {
+    font-size: clamp(16px, 5.85vw, 31px);
+    line-height: 1.5;
+  }
+  .console-home .tg-greeting + .home-hero .home-cta {
+    width: 95%;
+    font-size: clamp(15px, 4.45vw, 23px);
+  }
+  .tg-gallery > div {
+    grid-auto-columns: 47.9%;
+    gap: 3.2%;
+    margin-inline: 5.62% 4.04%;
+  }
+  .console-home:has(.tg-gallery) .ds-bottom-nav {
+    border-radius: 24px;
+    bottom: max(22px, env(safe-area-inset-bottom));
+  }
+}
+@media (min-width: 58rem) {
+  .console-home .tg-greeting + .home-hero {
+    height: 20.241vw;
+    position: relative;
+    top: 0.0752vw;
+    margin-bottom: 0.151vw;
+  }
+  .console-home .tg-greeting + .home-hero h1 {
+    white-space: nowrap;
+  }
+}
+@media (forced-colors: active) {
+  .console-home .tg-recent a,
+  .console-home .tg-gallery a {
+    border: 1px solid ButtonText;
+  }
+}
+.console-home:has(.tg-gallery) .home-theme,
+.console-home:has(.tg-gallery) .home-account {
+  background:
+    linear-gradient(140deg, var(--home-shine), transparent), var(--home-card);
+  box-shadow: 0 6px 16px #0269ca44;
+  border-radius: 34%;
+  border: 1px solid var(--home-edge);
+}
+.console-home:has(.tg-gallery) .home-account svg,
+.console-home:has(.tg-gallery) .home-theme svg {
+  width: 65%;
+  height: 65%;
+}
+@media (max-width: 57.999rem) {
+  .console-home:has(.tg-gallery) .console-landing-header {
+    padding: 0 4%;
+    transform: translateY(4px);
+  }
+  .console-home:has(.tg-gallery) .home-account,
+  .console-home:has(.tg-gallery) .home-theme {
+    width: min(12vw, 54px);
+    height: min(12vw, 54px);
+  }
+  .console-home:has(.tg-gallery) .home-brand {
+    transform: translateY(-2px);
+  }
+  .console-home .tg-greeting + .home-hero .home-hero-body {
+    padding-right: 2%;
+  }
+  .tg-art + div {
+    transform: none;
+  }
+  .console-home .tg-greeting + .home-hero h1 {
+    font-size: clamp(17px, 6.03vw, 32px);
+    line-height: 1.4;
+  }
+  .console-home .tg-greeting + .home-hero .home-cta {
+    font-size: clamp(15px, 4.7vw, 25px);
+    margin-top: 16px;
+  }
+  .console-home .tg-recent a {
+    width: 94.382%;
+    margin-right: 2.92%;
+    padding-right: 18%;
+  }
+  .tg-recent bdi {
+    font-size: clamp(16px, 4.8vw, 25px);
+  }
+  .tg-recent small {
+    font-size: clamp(14px, 4vw, 20px);
+  }
+  .tg-gallery > div {
+    grid-auto-columns: 49.64%;
+    gap: 1.2%;
+    margin-inline: 3.37% 2.92%;
+  }
+  .console-home .tg-gallery a {
+    font-size: clamp(16px, 5vw, 26px);
+    padding-bottom: 3.1%;
+  }
+  .console-content .tg-recent h2,
+  .console-content .tg-gallery h2 {
+    font-size: clamp(20px, 5.85vw, 31px);
+    padding-right: 4.5%;
+  }
+  .console-home:has(.tg-gallery) .ds-bottom-nav a {
+    font-size: clamp(12px, 4vw, 20px);
+    font-weight: 850;
+    height: 85%;
+  }
+  .console-home:has(.tg-gallery) .ds-bottom-nav svg {
+    width: min(7vw, 35px);
+    height: min(7vw, 35px);
+  }
+}
+.console-home:has(.tg-gallery) .ds-bottom-nav a:hover,
+.console-home .tg-gallery a:hover,
+.console-home .tg-recent a:hover {
+  filter: brightness(1.06);
+}
+.console-home:has(.tg-gallery) .ds-bottom-nav a:focus-visible,
+.tg-gallery a:focus-visible,
+.tg-recent a:focus-visible {
+  outline: 3px solid var(--tg-blue);
+  outline-offset: -5px;
+}
+.console-home:has(.tg-gallery) .ds-bottom-nav a {
+  font-weight: 850;
+}
+.console-home:has(.tg-gallery) .ds-bottom-nav svg {
+  stroke-width: 2.3;
+}
+@media (min-width: 58rem) {
+  .console-home:has(.tg-gallery) .ds-bottom-nav a {
+    font-size: 1.88vw;
+    padding-inline: 1vw;
+  }
+  .console-home:has(.tg-gallery) .ds-bottom-nav svg {
+    width: 2.45vw;
+    height: 2.45vw;
+  }
+  .tg-gallery a {
+    line-height: 1.35;
+  }
+  .console-home .tg-gallery a {
+    padding-bottom: 1.65vw;
+  }
+  .console-home .tg-greeting + .home-hero .home-cta {
+    font-size: 2.23vw;
+  }
+}
+@media (max-width: 57.999rem) {
+  .console-home:has(.tg-gallery) .ds-bottom-nav {
+    background-color: var(--tg-base);
+    border-radius: 28px;
+  }
+  .console-home:has(.tg-gallery) .ds-bottom-nav a {
+    gap: 5px;
+    font-size: clamp(13px, 4.16vw, 21px);
+  }
+  .console-home .tg-recent a {
+    padding-right: 18.2%;
+  }
+  .console-home .tg-gallery a {
+    font-size: clamp(16px, 5.1vw, 27px);
+    padding-bottom: calc(var(--tg-width) * 0.035);
+  }
+}
+@font-face {
+  font-family: "Vazir";
+  src: url("./assets/Vazir-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+.console-home:has(.tg-gallery) {
+  --ds-font: "Vazir", "Vazirmatn Variable", sans-serif;
+  font-family: var(--ds-font);
+}
+.console-home:has(.tg-gallery) :is(button, a, h1, h2, bdi, small) {
+  font-family: inherit;
+  letter-spacing: normal;
+}

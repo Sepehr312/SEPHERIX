@@ -7,7 +7,7 @@ import {
   type MouseEvent,
 } from "react";
 import {
-  Box,
+  Layers,
   Folder,
   House,
   LogOut,
@@ -52,7 +52,7 @@ type Project = {
   name: string;
   status?: "draft";
 };
-type Session = { userId: string; csrfToken: string };
+type Session = { firstName?: string; userId: string; csrfToken: string };
 type ProjectList = { projects: Project[]; canCreateFirstProject: boolean };
 type State =
   | { kind: "loading" | "error" | "denied" }
@@ -536,6 +536,7 @@ export function Console() {
           <main className="console-content">
             {view === "home" && (
               <ConsoleHome
+                firstName={state.session.firstName}
                 projects={state.projects}
                 canCreateFirstProject={state.canCreateFirstProject}
               />
@@ -723,7 +724,7 @@ export function Console() {
               {
                 href: "/console/templates",
                 label: "قالب‌ها",
-                icon: <Box aria-hidden="true" />,
+                icon: <Layers aria-hidden="true" />,
                 current: view === "templates" && !creationOpen,
               },
               {
